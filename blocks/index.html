@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <a class="home" href="../gaming/" title="Back to TheCache gaming apps">← TheCache</a>
+    <h1>Block Planner</h1>
+    <span class="sub">Plan the shape. Snap it to cubes. Build it floor by floor.</span>
+  </div>
+  <div class="bar">
+    <label class="fld">Game
+      <select id="game"><option value="dune">Dune: Awakening</option></select>
+    </label>
+    <label class="fld">Edges
+      <select id="smooth">
+        <option value="off">Blocky (cubes only)</option>
+        <option value="steep">Smooth: steep ramps</option>
+        <option value="all">Smooth: steep + gentle</option>
+      </select>
+    </label>
+    <button id="undo" class="btn ghost" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="piecesBtn" class="btn ghost">Import Dune pieces…</button>
+    <button id="exportBtn" class="btn">Export…</button>
+    <a class="btn ghost" href="https://ko-fi.com/thecachenet" target="_blank" rel="noopener" title="Support this free tool on Ko-fi">♥ Support on Ko-fi</a>
+  </div>
+</header>
+
+<main class="app">
+  <section class="panel shapes">
+    <div class="phead"><h2>Shapes</h2><span class="hint">Top to bottom; cuts remove what's above them</span></div>
+    <ul id="shapeList" class="slist"></ul>
+    <div class="addrow">
+      <select id="newType" aria-label="New shape type"></select>
+      <button id="addShape" class="btn">Add shape</button>
+    </div>
+    <details class="prebuilt" open>
+      <summary>Prebuilt shapes</summary>
+      <p class="hint">Your own saved builds. Add one to place a copy next to the build; its parts move together.</p>
+      <ul id="pbList" class="clist"></ul>
+      <label class="lbl">Save as a new prebuilt
+        <input type="text" id="pbName" maxlength="60" placeholder="Name, e.g. Gate house">
+      </label>
+      <div class="row">
+        <button id="pbSaveSel" class="btn ghost small">Save selected shape</button>
+        <button id="pbSaveAll" class="btn ghost small">Save all shapes</button>
+      </div>
+      <div class="row">
+        <button id="pbRestore" class="btn ghost small">Restore starters</button>
+        <button id="newPlan" class="btn ghost small">Start a new plan</button>
+      </div>
+      <p class="hint" id="pbMsg" role="status"></p>
+    </details>
+    <div id="editor" class="editor"></div>
+  </section>
+
+  <section class="view">
+    <div id="three" class="fig3"></div>
+    <div class="stats" id="stats"></div>
+    <details class="help" id="help" open>
+      <summary>Controls</summary>
+      <dl>
+        <dt>3D view</dt>
+        <dd><b>Left-drag</b> rotate · <b>Right-drag</b> move · <b>Scroll</b> zoom</dd>
+        <dd>Touch: one finger rotates, two fingers move and zoom</dd>
+        <dt>Floor plan</dt>
+        <dd><b>Click</b> place or change a piece · <b>Right-click</b> rotate · <b>Shift-click</b> remove</dd>
+        <dd><b>− / +</b> change floor. Go one past the top (or bottom) floor to start a new one</dd>
+        <dd><b>Pieces snap to pieces</b>: triangles hang off any open edge; point just past a triangle's slanted edge (Cubes &amp; ramps) for an angled square, then click it for ramps and other pieces and right-click to turn it. The grid is only for a floor's first piece</dd>
+        <dd><b>Walls</b> point at any square or triangle edge</dd>
+        <dt>Anywhere</dt>
+        <dd><b>Ctrl+Z</b> undo</dd>
+      </dl>
+    </details>
+    <div class="loading" id="loading">Loading 3D view…</div>
+  </section>
+
+  <section class="panel plan">
+    <div class="phead"><h2>Floor plan</h2>
+      <div class="floorctl">
+        <button class="btn sq" id="floorDown" aria-label="Floor down">−</button>
+        <span id="floorLbl">Floor 0</span>
+        <button class="btn sq" id="floorUp" aria-label="Floor up">+</button>
+      </div>
+    </div>
+    <input type="range" id="floor" min="0" max="0" value="0" aria-label="Floor">
+    <div class="seg" role="group" aria-label="Plan tool" id="tool">
+      <button data-tool="cells" class="on">Cubes &amp; ramps</button>
+      <button data-tool="triBlock">▲ Triangle foundation</button>
+      <button data-tool="triTile">△ Triangle floor</button>
+      <button data-tool="walls">▮ Walls</button>
+      <button data-tool="custom" id="customTool" hidden>Imported piece</button>
+    </div>
+    <label class="lbl" id="customPickWrap" hidden>Imported piece to place <select id="customPick"></select></label>
+    <label class="lbl" id="wallPickWrap" hidden>Wall to place
+      <select id="wallPick">
+        <option value="wall">Wall (full height)</option>
+        <option value="wallHalf">Half wall</option>
+        <option value="wallRound">Round wall (corner curve)</option>
+        <option value="wallRoundHalf">Half round wall</option>
+      </select>
+    </label>
+    <div class="planwrap"><canvas id="plan"></canvas></div>
+    <p class="hint" id="planHint"></p>
+    <button id="clearEdits" class="btn ghost small">Clear hand edits</button>
+    <label class="lbl">Land claim console on floor
+      <input type="number" id="consoleFloor" step="1" placeholder="Middle (best fit)" aria-describedby="consoleHint">
+    </label>
+    <p class="hint" id="consoleHint">The claim reaches 7 floors up (counting the console's floor) and 7 down. Leave blank to assume the console sits in the middle. <span id="claimTxt"></span></p>
+    <h3>Parts list</h3>
+    <table class="parts"><thead><tr><th>Piece</th><th class="n">This floor</th><th class="n">Total</th></tr></thead><tbody id="parts"></tbody></table>
+  </section>
+</main>
+
+<dialog id="exportDlg">
+  <form method="dialog" class="dlg">
+    <h2>Export</h2>
+    <p>OBJ opens in Blender (piece colors kept). STL goes to a 3D-printer slicer. Units are metres at Dune scale (a block is 5.12 m wide, a floor 3.86 m tall).</p>
+    <div class="exrow">
+      <button type="button" class="btn" data-ex="obj">Save OBJ</button>
+      <button type="button" class="btn" data-ex="stl">Save STL</button>
+      <button type="button" class="btn" data-ex="json">Save plan (.json)</button>
+    </div>
+    <p>Plan sheets: every floor drawn from above with dimensions in metres, a scale bar and a parts list. Open the SVG in a browser and print at 100% for a true-scale drawing (the scale is printed on the sheet).</p>
+    <div class="exrow">
+      <button type="button" class="btn" data-ex="svg">Save plan sheets (.svg)</button>
+    </div>
+    <div class="exrow">
+      <button type="button" class="btn ghost" data-copy="obj">Copy OBJ</button>
+      <button type="button" class="btn ghost" data-copy="json">Copy plan JSON</button>
+      <label class="btn ghost">Open plan… <input type="file" id="importFile" accept=".json,application/json" hidden></label>
+    </div>
+    <p id="exMsg" class="hint" role="status"></p>
+    <div class="exrow end"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="piecesDlg">
+  <form method="dialog" class="dlg">
+    <h2>Import Dune pieces</h2>
+    <p>In FModel, open a piece's mesh (for example <code>SM_Foundation</code>), right-click it and choose <b>Save Properties (.json)</b>. Import that file here. Only the collision shape is used, so you get the true outline without decoration.</p>
+    <div class="exrow">
+      <label class="btn">Choose .json files… <input type="file" id="pieceFiles" accept=".json,application/json" multiple hidden></label>
+    </div>
+    <label class="lbl">…or paste the JSON
+      <textarea id="piecePaste" rows="4" spellcheck="false" placeholder='[ { "Type": "BodySetup", ... }, { "Type": "StaticMesh", "Name": "SM_Foundation", ... } ]'></textarea>
+    </label>
+    <div class="exrow"><button type="button" class="btn ghost" id="pieceAddPaste">Add pasted JSON</button></div>
+    <p id="pcMsg" class="hint" role="status"></p>
+    <ul id="customList" class="clist"></ul>
+    <div class="exrow end"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

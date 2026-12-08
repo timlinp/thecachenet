@@ -1,0 +1,1 @@
+(function(){var ls=[].slice.call(document.querySelectorAll('.term .ln'));if(!ls.length)return;if(matchMedia('(prefers-reduced-motion: reduce)').matches){ls.forEach(function(l){l.classList.add('on')});return}ls.forEach(function(l,i){setTimeout(function(){l.classList.add('on')},250+i*170)})})();

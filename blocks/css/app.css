@@ -1,0 +1,105 @@
+/*
+VOICE: a working drafting tool — calm, precise, nothing decorative.
+IDEA: an architect's drafting table for desert bases: a blueprint sheet beside a model.
+PICTURE: the live 3D block model fills the centre; the floor plan is the second picture.
+COLOUR and TYPE: warm dusk-sand ground, blueprint cyan accent; piece colours carry meaning. Chakra Petch titles, IBM Plex Sans body.
+LAYOUT: three columns (shapes | model | plan + parts); stacks model, plan, shapes on narrow screens.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#f2ece0,#15120e);--panel:light-dark(#fbf8f2,#1d1914);--ink:light-dark(#221d16,#efe6d6);
+  --mute:light-dark(#6d6253,#a89a85);--line:light-dark(#d9cdb9,#352d24);--acc:light-dark(#0d8794,#3cc6d4);
+  --accInk:light-dark(#fff,#08262a);--field:light-dark(#fff,#151210);--sel:light-dark(#e3f3f4,#16303a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Chakra Petch",system-ui,sans-serif;margin:0;line-height:1.1}
+h1{font-size:26px}h2{font-size:18px}h3{font-size:15px;margin:14px 0 6px}
+.top{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.sub{color:var(--mute);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.fld{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
+select,input[type=number],input[type=text]{font:inherit;font-size:15px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-height:38px}
+input[type=number]{width:100%}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{font:inherit;font-weight:600;font-size:14px;border:1px solid var(--acc);background:var(--acc);color:var(--accInk);border-radius:6px;padding:8px 14px;min-height:38px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+a.btn{text-decoration:none}
+.btn.ghost:hover{border-color:var(--acc)}
+.btn.small{min-height:32px;padding:4px 10px;font-size:13px}
+.btn.sq{width:38px;justify-content:center;padding:0}
+.btn:disabled{opacity:.45;cursor:default}
+.app{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr) 360px;min-height:0}
+.panel{background:var(--panel);padding:12px 14px;overflow-y:auto;border-right:1px solid var(--line)}
+.plan{border-right:0;border-left:1px solid var(--line)}
+.phead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.hint{color:var(--mute);font-size:13px;margin:6px 0}
+.slist{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:4px}
+.slist li{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.slist li.on{border-color:var(--acc);background:var(--sel)}
+.slist .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--mute)}
+.tag.cut{border-color:#d9534f;color:#d9534f}
+.addrow{display:flex;gap:6px}.addrow select{flex:1}
+.editor{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.g3 label,.lbl{font-size:13px;color:var(--mute);display:flex;flex-direction:column;gap:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;font:inherit;font-size:14px;padding:7px;border:0;background:transparent;color:var(--ink);cursor:pointer;min-height:36px}
+.seg button.on{background:var(--acc);color:var(--accInk);font-weight:600}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.ratio{font-family:"Chakra Petch",sans-serif;font-size:20px;color:var(--acc)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.view{position:relative;min-height:0}
+.fig3{position:absolute;inset:0}
+.fig3 canvas{display:block;width:100%;height:100%}
+.stats{position:absolute;left:12px;bottom:10px;background:color-mix(in srgb,var(--panel) 85%,transparent);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;pointer-events:none}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+.floorctl{display:flex;align-items:center;gap:8px;font-family:"Chakra Petch",sans-serif;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:28px}
+.planwrap{position:relative;width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+.planwrap canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+.parts{width:100%;border-collapse:collapse;font-size:14px}
+.parts th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);padding:4px 0}
+.parts td{padding:4px 0;border-bottom:1px solid var(--line)}
+.parts .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.parts tr.tot td{font-weight:600;border-bottom:0}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:7px}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:0;max-width:min(520px,94vw)}
+dialog::backdrop{background:rgb(0 0 0 / .45)}
+.dlg{padding:18px;display:flex;flex-direction:column;gap:10px}
+.dlg p{margin:0}
+.exrow{display:flex;gap:8px;flex-wrap:wrap}.exrow.end{justify-content:flex-end}
+@media(max-width:1000px){
+  body{display:block}
+  .app{display:flex;flex-direction:column}
+  .view{height:62vh;order:1}.plan{order:2;border-left:0;border-top:1px solid var(--line)}
+  .shapes{order:3;border-right:0;border-top:1px solid var(--line)}
+  .panel{overflow:visible}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+textarea{font:12px/1.4 ui-monospace,Consolas,monospace;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:6px;resize:vertical}
+.clist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto}
+.clist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:14px}
+.clist .nm{flex:1;font-weight:600;overflow-wrap:anywhere}
+.clist .meta{color:var(--mute);font-size:12px}
+.clist .warn{color:#b5651d;font-size:12px;font-weight:600}
+[hidden]{display:none!important}
+.prebuilt{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.prebuilt[open]{display:flex}
+.prebuilt summary{cursor:pointer;font-weight:600}
+.prebuilt .clist{max-height:28vh}
+.prebuilt input[type=text]{width:100%}
+/* back link + controls help */
+.home{font-size:13px;font-weight:600;color:var(--mute);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px;align-self:center}
+.home:hover{color:var(--ink);border-color:var(--acc)}
+.help{position:absolute;top:10px;right:10px;max-width:min(330px,calc(100% - 20px));background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:8px;font-size:12.5px;line-height:1.45;z-index:2}
+.help summary{cursor:pointer;padding:6px 12px;font-weight:600;list-style:none;user-select:none}
+.help summary::-webkit-details-marker{display:none}
+.help summary::before{content:"? ";color:var(--acc);font-weight:700}
+.help[open] summary::after{content:"  (hide)";color:var(--mute);font-weight:400}
+.help dl{margin:0;padding:0 12px 10px}
+.help dt{font-weight:600;margin-top:6px;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.help dd{margin:2px 0 0}
