@@ -1,0 +1,173 @@
+// Pure calculations: averages, set-aside, projections, alerts. Every function takes `today`.
+import { live, PRIORITIES } from './model.js';
+
+export const MANDATORY_KINDS = ['insurance', 'registration', 'tags', 'inspection', 'emissions'];
+const DAY = 86400000;
+const t = d => Date.parse(d + 'T12:00:00Z');
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+export const addDays = (d, n) => iso(t(d) + n * DAY);
+export const daysBetween = (a, b) => Math.round((t(b) - t(a)) / DAY);
+export function addMonths(d, n) {
+  const [y, m, day] = d.split('-').map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + n, 1, 12));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0, 12)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return iso(target.getTime());
+}
+const weeksUntil = (due, today) => { const d = daysBetween(today, due); return d <= 0 ? 1 : Math.max(1, Math.ceil(d / 7)); };
+const rank = p => { const i = PRIORITIES.indexOf(p); return i < 0 ? PRIORITIES.length : i; };
+
+export function weekStart(date) {
+  const day = new Date(t(date)).getUTCDay();
+  return addDays(date, -((day + 6) % 7));
+}
+
+export const paid = car => live(car.entries).filter(e => e.kind !== 'deferred');
+
+export function weekly(car, today) {
+  const end = weekStart(today), start = addDays(end, -56);
+  const bars = Array.from({ length: 8 }, (_, i) => ({ week: addDays(start, i * 7), amount: 0 }));
+  let fuel = 0;
+  const entries = paid(car);
+  for (const e of entries) {
+    if (!e.date || e.date < start || e.date >= end) continue;
+    const i = Math.floor(daysBetween(start, e.date) / 7);
+    bars[i].amount += Number(e.amount) || 0;
+    if (e.kind === 'fuel') fuel += Number(e.amount) || 0;
+  }
+  const weeksWithData = bars.filter(b => b.amount > 0).length;
+  const total = bars.reduce((s, b) => s + b.amount, 0);
+  const div = Math.max(1, weeksWithData);
+  const first = entries.map(e => e.date).filter(Boolean).sort()[0];
+  return { avgActual: total / div, fuelAvg: fuel / div, weeksWithData, enoughData: !!first && daysBetween(first, today) >= 30, bars };
+}
+
+export function fuelStats(car) {
+  const fills = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.odometer) > 0 && Number(e.gallons) > 0)
+    .sort((a, b) => a.odometer - b.odometer);
+  let dist = 0, gal = 0, prevFull = null, sinceGal = 0;
+  for (const f of fills) {
+    if (prevFull !== null) sinceGal += Number(f.gallons);
+    if (!f.full) continue;
+    if (prevFull !== null) {
+      const d = f.odometer - prevFull;
+      if (d > 0 && d <= 2000 && sinceGal > 0) { dist += d; gal += sinceGal; }
+    }
+    prevFull = f.odometer; sinceGal = 0;
+  }
+  const latest = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.gallons) > 0)
+    .sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id)).at(-1);
+  return { mpg: gal > 0 ? dist / gal : null, pricePerGal: latest ? Number(latest.amount) / Number(latest.gallons) : null };
+}
+
+const readings = car => live(car.entries).filter(e => Number(e.odometer) > 0 && e.date)
+  .map(e => ({ date: e.date, odo: Number(e.odometer) })).sort((a, b) => a.date.localeCompare(b.date) || a.odo - b.odo);
+
+function latestReading(car) {
+  const r = readings(car);
+  return r.length ? r.reduce((m, x) => (x.odo > m.odo ? x : m)) : null;
+}
+export const latestOdometer = car => latestReading(car)?.odo ?? null;
+
+export function milesPerDay(car) {
+  const r = readings(car);
+  if (r.length < 2) return null;
+  const a = r[0], b = r.at(-1), days = daysBetween(a.date, b.date);
+  return days >= 14 && b.odo > a.odo ? (b.odo - a.odo) / days : null;
+}
+
+export function serviceStatus(car, service, today) {
+  const done = live(car.entries).filter(e => e.serviceId === service.id && e.date)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.odometer || 0) - (b.odometer || 0));
+  const last = done.at(-1);
+  if (!last) return null;
+  const lastOdo = Number(last.odometer) > 0 ? Number(last.odometer) : null;
+  const latest = latestReading(car), mpd = milesPerDay(car);
+  const dueMiles = lastOdo !== null && service.everyMiles ? lastOdo + Number(service.everyMiles) : null;
+  const milesLeft = dueMiles !== null && latest ? dueMiles - latest.odo : null;
+  const byMonths = service.everyMonths ? addMonths(last.date, Number(service.everyMonths)) : null;
+  let byMiles = null;
+  if (milesLeft !== null && mpd) {
+    byMiles = addDays(latest.date, Math.floor(Math.max(0, milesLeft) / mpd));
+    if (byMiles < today) byMiles = today;
+  }
+  const dueDate = [byMonths, byMiles].filter(Boolean).sort()[0] ?? null;
+  const overdue = (milesLeft !== null && milesLeft <= 0) || (byMonths !== null && byMonths < today);
+  return { lastDate: last.date, lastOdo, lastCost: Number(last.amount) || null, dueDate, dueMiles, milesLeft, overdue, anchor: `${dueMiles ?? ''}|${byMonths ?? ''}` };
+}
+
+export function nextDueAfter(bill, paidForDue) {
+  if (bill.repeat === 'monthly') return addMonths(paidForDue, 1);
+  if (bill.repeat === 'yearly') return addMonths(paidForDue, 12);
+  return paidForDue;
+}
+
+const includeFor = (priority, stored) => (priority === 'mandatory' ? true : typeof stored === 'boolean' ? stored : priority !== 'comfort');
+
+export function setAside(car, today) {
+  const items = [];
+  for (const b of live(car.bills || [])) {
+    const priority = MANDATORY_KINDS.includes(b.kind) ? 'mandatory' : (b.priority || 'needed');
+    const amount = Number(b.amount) || 0;
+    const perWeek = b.repeat === 'monthly' ? amount * 12 / 52 : b.repeat === 'yearly' ? amount / 52 : amount / weeksUntil(b.nextDue, today);
+    items.push({ key: 'bill:' + b.id, source: 'bill', ref: b.id, kind: b.kind, label: b.label || b.kind, priority, amount, dueDate: b.nextDue || null,
+      perWeek, include: includeFor(priority, b.include), locked: priority === 'mandatory', note: b.nextDue && b.nextDue < today ? 'overdue' : '', anchor: b.nextDue || '' });
+  }
+  for (const s of live(car.services || [])) {
+    const st = serviceStatus(car, s, today);
+    const base = { key: 'service:' + s.id, source: 'service', ref: s.id, kind: 'maintenance', label: s.item, priority: s.priority || 'needed', locked: false };
+    if (!st) { items.push({ ...base, amount: Number(s.estimate) || 0, dueDate: null, perWeek: 0, include: false, note: 'when was this last done?', anchor: '' }); continue; }
+    const estimate = Number(s.estimate) || st.lastCost || 0;
+    const due = st.dueDate || today;
+    items.push({ ...base, amount: estimate, dueDate: st.dueDate, milesLeft: st.milesLeft, perWeek: estimate ? estimate / weeksUntil(due, today) : 0,
+      include: includeFor(base.priority, s.include), note: st.overdue ? 'overdue' : estimate ? '' : 'add a cost estimate', anchor: st.anchor, overdue: st.overdue });
+  }
+  for (const e of live(car.entries).filter(e => e.kind === 'deferred' && e.status !== 'done')) {
+    const priority = e.priority || 'needed', estimate = Number(e.estimate) || 0;
+    const weeks = e.targetDate ? weeksUntil(e.targetDate, today) : 12;
+    items.push({ key: 'deferred:' + e.id, source: 'deferred', ref: e.id, kind: 'deferred', label: e.item || 'Repair', priority, amount: estimate,
+      dueDate: e.targetDate || null, perWeek: estimate / weeks, include: includeFor(priority, e.include), locked: false,
+      note: !e.targetDate ? 'set a needed-by date' : e.targetDate < today ? 'overdue' : '', anchor: e.targetDate || '' });
+  }
+  return items.sort((a, b) => rank(a.priority) - rank(b.priority) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+}
+
+export function summary(car, today) {
+  const w = weekly(car, today), items = setAside(car, today);
+  const saveForUpcoming = items.filter(i => i.include).reduce((s, i) => s + i.perWeek, 0);
+  const suggested = w.fuelAvg + saveForUpcoming;
+  const soon = addDays(today, 7);
+  const dueThisWeek = items.filter(i => i.source !== 'deferred' && i.dueDate && (i.dueDate <= soon || i.overdue));
+  return {
+    avgActual: w.avgActual, fuelAvg: w.fuelAvg, saveForUpcoming, suggested,
+    daily: suggested / 7, monthly: suggested * 52 / 12, yearly: suggested * 52,
+    actualDaily: w.avgActual / 7, actualMonthly: w.avgActual * 52 / 12, actualYearly: w.avgActual * 52,
+    enoughData: w.enoughData, items, dueThisWeek, bars: w.bars,
+  };
+}
+
+export function alerts(car, today, dismissed = {}) {
+  const soon = addDays(today, 7), out = [];
+  for (const i of setAside(car, today)) {
+    if (i.source === 'service' && i.dueDate === null && i.milesLeft === undefined) continue;
+    const nearMiles = typeof i.milesLeft === 'number' && i.milesLeft > 0 && i.milesLeft <= 300;
+    const overdue = i.source === 'service' ? i.overdue : !!i.dueDate && i.dueDate < today;
+    const dueSoon = !!i.dueDate && i.dueDate <= soon && (i.source !== 'service' || nearMiles || overdue || i.milesLeft == null);
+    if (!(overdue || nearMiles || dueSoon)) continue;
+    if (dismissed[i.key] !== undefined && dismissed[i.key] === i.anchor) continue;
+    const text = overdue ? `${i.label} is overdue. Worth scheduling when you can.`
+      : nearMiles ? `${i.label} due in about ${Math.round(i.milesLeft)} mi.`
+      : `${i.label} due ${i.dueDate}.`;
+    out.push({ key: i.key, text, priority: i.priority, dueDate: i.dueDate, anchor: i.anchor });
+  }
+  return out.sort((a, b) => rank(a.priority) - rank(b.priority) || (a.dueDate || '').localeCompare(b.dueDate || ''));
+}
+
+export function validateEntry(entry, today) {
+  if (!entry.date || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) return 'Enter a date.';
+  if (entry.kind !== 'deferred' && entry.date > today) return 'Date can’t be in the future.';
+  const amt = entry.kind === 'deferred' ? entry.estimate : entry.amount;
+  if (amt === '' || amt === null || amt === undefined || !Number.isFinite(Number(amt)) || Number(amt) < 0) return 'Enter an amount of 0 or more.';
+  if (entry.kind === 'fuel' && entry.gallons !== undefined && entry.gallons !== '' && !(Number(entry.gallons) >= 0)) return 'Gallons must be 0 or more.';
+  return null;
+}

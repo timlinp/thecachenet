@@ -121,7 +121,7 @@ Formulas (from spec §7; copy exactly):
 - [ ] **Step 1: Write failing tests** (fixed `today = '2026-12-09'`, a Wednesday):
   - `weekStart('2026-12-09')` → `'2026-12-07'`; `weekStart('2026-12-07')` → `'2026-12-07'`
   - weekly: $50 fuel in each of the 8 weeks before 2026-12-07 → `fuelAvg 50`, `avgActual 50`. An entry in the current week doesn't count.
-  - set-aside: insurance bill $96 monthly → perWeek ≈ 22.15. Registration $85 yearly → ≈ 1.63. AC deferred $1,200, target 2027-07-01, comfort, include true → days = 203, weeks = ceil(203/7) = 29, perWeek ≈ 41.38.
+  - set-aside: insurance bill $96 monthly → perWeek ≈ 22.15. Registration $85 yearly → ≈ 1.63. AC deferred $1,200, target 2027-07-01, comfort, include true → days = 204, weeks = ceil(204/7) = 30, perWeek 40.00.
   - comfort deferred with no stored include → `include:false`. A mandatory bill with stored `include:false` still counts (`locked:true`).
   - items are ordered mandatory, safety, needed, comfort
   - service: oil last done at 80,000 mi on 2026-06-01, a fuel entry at 84,500 on 2026-10-29 (= 30 mi/day) → dueMiles 90,000, milesLeft 5,500; the miles-based date (today + 183 days ≈ 2027-06-10) is later than the months-based date, so `dueDate` = `2027-06-01`.
@@ -242,7 +242,7 @@ Screens and behavior:
 - **Service:** the schedule list (item, interval, priority, estimate, status from `serviceStatus` including "when was this last done?"), editable, with add/delete. **Add past service** opens the maintenance form with past dates allowed and a "Save & add another" button. The bills list (insurance and yearly paperwork) is editable here too.
 
 - [ ] **Step 1:** Build the forms, then verify in preview: log a fuel entry → it appears in History and in the month file (check via the Data screen once Task 9 lands, or `repo.files()` in the console).
-- [ ] **Step 2:** Log a deferred "AC" $1,200, comfort, needed-by Before summer. Expected: it shows in Save for upcoming, unticked. Tick it → $41.38/wk is added to suggested.
+- [ ] **Step 2:** Log a deferred "AC" $1,200, comfort, needed-by Before summer. Expected: it shows in Save for upcoming, unticked. Tick it → $40.00/wk is added to suggested.
 - [ ] **Step 3:** Add past services: oil change at 80,000 on 2026-06-01, then a fuel entry at 84,210. Expected: the Oil change service shows a due date, and the alert appears when within 300 mi.
 - [ ] **Step 4:** Edit an entry, delete an entry, and Mark done the AC. Expected: the totals update; the deleted entry stays gone after reload.
 - [ ] **Step 5:** Pay the insurance from Due-this-week. Expected: the item leaves the list, and the bill's `nextDue` moves one month.
