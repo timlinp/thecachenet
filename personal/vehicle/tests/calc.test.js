@@ -2,7 +2,7 @@ import { test, eq, ok, near } from './harness.js';
 import { newCar, newEntry } from '../js/model.js';
 import {
   weekStart, weekly, fuelStats, latestOdometer, milesPerDay, serviceStatus,
-  nextDueAfter, setAside, summary, alerts, validateEntry,
+  nextDueAfter, setAside, summary, alerts, validateEntry, settleBill, laterDue,
 } from '../js/calc.js';
 
 const NOW = '2026-12-09T15:00:00.000Z';
@@ -147,4 +147,22 @@ test('alerts: within 300 mi, dismissal tied to due date, safety first', () => {
   eq(hidden.length, 1);
   const back = alerts(c, TODAY, { [a[0].key]: '1999-01-01' });
   eq(back.length, 2);
+});
+
+test('FIX8: MPG ignores a backwards odometer typo but counts its gallons', () => {
+  const c = mk();
+  add(c, 'fuel', { date: '2026-11-01', odometer: 1000, gallons: 10, amount: 35, full: true });
+  add(c, 'fuel', { date: '2026-11-08', odometer: 1300, gallons: 10, amount: 35, full: true });
+  add(c, 'fuel', { date: '2026-11-15', odometer: 130, gallons: 10, amount: 35, full: true });
+  add(c, 'fuel', { date: '2026-11-22', odometer: 1900, gallons: 10, amount: 35, full: true });
+  near(fuelStats(c).mpg, 30);
+});
+
+test('FIX6/7: settleBill rolls forward, never backwards, and clears one-time bills', () => {
+  const b = bill('insurance', 96, 'monthly', '2027-01-15');
+  eq(settleBill([b], b.id, '2026-12-15', NOW)[0].nextDue, '2027-01-15', 'paying an older cycle never moves it back');
+  eq(settleBill([b], b.id, '2027-01-15', NOW)[0].nextDue, '2027-02-15');
+  const once = bill('other', 300, 'none', '2026-12-20');
+  eq(settleBill([once], once.id, '2026-12-20', NOW)[0].deleted, true);
+  eq(laterDue(b, '2026-06-01'), '2027-01-15'); eq(laterDue(b, '2027-03-01'), '2027-03-01');
 });

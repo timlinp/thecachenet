@@ -78,7 +78,8 @@ export function filesToCars(files) {
     if (Array.isArray(f.entries)) car.entries.push(...f.entries);
     else for (const k of CAR_FIELDS.slice(1)) if (f[k] !== undefined) car[k] = f[k];
   }
-  return [...cars.values()].map(c => ({ ...c, entries: sortEntries(c.entries) }));
+  const dedupe = list => { const m = new Map(); for (const e of list) { const x = m.get(e.id); if (!x || (e.updatedAt || "") > (x.updatedAt || "")) m.set(e.id, e); } return [...m.values()]; };
+  return [...cars.values()].map(c => ({ ...c, entries: sortEntries(dedupe(c.entries)) }));
 }
 
 export function folderFor(car, takenFolders) {

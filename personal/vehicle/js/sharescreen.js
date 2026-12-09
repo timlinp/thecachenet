@@ -41,9 +41,12 @@ function onScanned(ctx, text) {
         const local = ctx.state.cars.find(c => c.carId === pick.value);
         const linked = adoptCarId(structuredClone(local), code.id);
         if (code.by && !linked.drivers.includes(code.by)) linked.drivers.push(code.by);
-        ctx.repo.deleteCar(local.carId);
-        ctx.state.cars = ctx.state.cars.filter(c => c.carId !== local.carId);
-        closeSheet(); ctx.commit(linked); toast(`${linked.name} is now linked with ${code.by || 'the other phone'}.`);
+        const res = ctx.repo.relink(local.carId, linked);
+        closeSheet();
+        if (!res.ok) { toast(res.error, 9000); return; }
+        ctx.state.cars = ctx.state.cars.map(c => (c.carId === local.carId ? linked : c));
+        ctx.state.car = linked; ctx.setDevice({ lastCarId: linked.carId }); ctx.render();
+        toast(`${linked.name} is now linked with ${code.by || 'the other phone'}.`);
       } }, 'Merge')) : null,
     h('div', { class: 'box' }, h('p', {}, 'Or keep it as your own, separate car.'),
       h('button', { class: 'ghost', onclick: () => {
@@ -85,10 +88,11 @@ function importFile(ctx, file, { replaceAll = false } = {}) {
     if (r.error) { toast(r.error, 8000); return; }
     if (replaceAll) {
       if (!confirm(`Replace everything on this device with the ${r.cars.length} car(s) in this file? Cars not in the file will be deleted.`)) return;
-      for (const c of ctx.state.cars) ctx.repo.deleteCar(c.carId);
-      ctx.state.cars = [];
-      for (const c of r.cars) ctx.commit(c);
-      toast('Restored from backup.');
+      const res = ctx.repo.replaceAll(r.cars);
+      if (!res.ok) { toast(res.error + ' Your existing data was kept.', 9000); return; }
+      ctx.state.cars = ctx.repo.loadAll(); ctx.state.car = ctx.state.cars[0] || null;
+      if (ctx.state.car) ctx.setDevice({ lastCarId: ctx.state.car.carId });
+      ctx.render(); toast('Restored from backup.');
       return;
     }
     const pending = [];

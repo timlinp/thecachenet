@@ -7,7 +7,9 @@ const num = v => (v === '' || v === null || v === undefined || !Number.isFinite(
 
 export function migrateV1(oldState, by, now) {
   return (oldState?.vehicles || []).map(v => {
-    const car = newCar({ name: v.name || 'Car', model: v.model || '', by, now });
+    const car = newCar({ name: v.name || "Car", model: v.model || "", by, now });
+    const stable = String(v.id ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 24);
+    if (stable) car.carId = "v1" + stable;
     for (const e of v.entries || []) {
       const kind = KIND[e.kind];
       if (!kind) continue;

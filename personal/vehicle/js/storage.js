@@ -63,6 +63,25 @@ export function createRepo(backend) {
       }
     },
     deleteCar(carId) { for (const p of pathsByCar().get(carId) || []) backend.remove(p); },
+    // Save the new set first; only once every car is saved, remove cars that are not in it.
+    replaceAll(cars) {
+      const before = new Set(pathsByCar().keys());
+      for (const c of cars) {
+        const r = this.saveCar(c);
+        if (!r.ok) { for (const n of cars) if (!before.has(n.carId)) this.deleteCar(n.carId); return r; }
+      }
+      const keep = new Set(cars.map(c => c.carId));
+      for (const id of before) if (!keep.has(id)) this.deleteCar(id);
+      for (const c of cars) this.saveCar(c);
+      return { ok: true };
+    },
+    // Re-id a car (QR "Merge with"): write it under the new id before removing the old id.
+    relink(oldCarId, linked) {
+      const r = this.saveCar(linked);
+      if (!r.ok) { if (linked.carId !== oldCarId) this.deleteCar(linked.carId); return r; }
+      if (linked.carId !== oldCarId) this.deleteCar(oldCarId);
+      return this.saveCar(linked);
+    },
     files: () => backend.list().map(path => { const text = backend.read(path) ?? ''; return { path, size: text.length, text }; }),
     device: {
       get() { try { return { nickname: '', lastCarId: null, dismissed: {}, ...JSON.parse(backend.getMeta('device') || '{}') }; } catch { return { nickname: '', lastCarId: null, dismissed: {} }; } },
@@ -71,13 +90,18 @@ export function createRepo(backend) {
   };
 }
 
+export function pickStorage(ls) {
+  try { void ls.length; ls.getItem("thecache.vt2.device"); return { ok: true }; } catch { return { ok: false }; }
+}
+
+// Returns cars migrated, 0 if nothing to do, -1 if it failed (safe to retry: car ids are stable).
 export function migrateIfNeeded(repo, ls, by, now) {
-  const raw = ls.getItem('thecache.vehicle.v1');
-  if (!raw || ls.getItem(META_PREFIX + 'migrated')) return 0;
-  let old;
-  try { old = JSON.parse(raw); } catch { return 0; }
-  const cars = migrateV1(old, by, now);
-  for (const c of cars) if (!repo.saveCar(c).ok) return 0;
-  ls.setItem(META_PREFIX + 'migrated', now);
-  return cars.length;
+  try {
+    const raw = ls.getItem("thecache.vehicle.v1");
+    if (!raw || ls.getItem(META_PREFIX + "migrated")) return 0;
+    const cars = migrateV1(JSON.parse(raw), by, now);
+    for (const c of cars) if (!repo.saveCar(c).ok) return -1;
+    ls.setItem(META_PREFIX + "migrated", now);
+    return cars.length;
+  } catch { return -1; }
 }

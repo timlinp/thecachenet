@@ -1,6 +1,6 @@
 // App shell: state, saving, navigation, first run.
 import { newCar, upsert } from './model.js';
-import { webBackend, createRepo, migrateIfNeeded } from './storage.js';
+import { webBackend, createRepo, migrateIfNeeded, pickStorage } from './storage.js';
 import { h, toast, openSheet, closeSheet, field, localToday } from './ui.js';
 import { renderHome } from './home.js';
 import { openEntryForm, payItem, renderLog } from './forms.js';
@@ -12,10 +12,12 @@ import { renderData } from './datascreen.js';
 const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices, share: renderShare, data: renderData };
 export function registerScreen(name, render) { screens[name] = render; }
 
-let storageOk = true;
-try { localStorage.setItem('thecache.vt2.probe', '1'); localStorage.removeItem('thecache.vt2.probe'); } catch { storageOk = false; }
+// Use real storage whenever it can be read, even if it's full (save errors are reported per save).
+let realLS = null;
+try { realLS = globalThis.localStorage; } catch { /* blocked */ }
+const storageOk = !!realLS && pickStorage(realLS).ok;
 const memory = new Map();
-const ls = storageOk ? localStorage : {
+const ls = storageOk ? realLS : {
   get length() { return memory.size; }, key: i => [...memory.keys()][i] ?? null,
   getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, String(v)), removeItem: k => memory.delete(k),
 };
@@ -104,7 +106,7 @@ function firstRun(root) {
       if (!nick.value.trim()) return;
       setDevice({ nickname: nick.value.trim() });
       const n = migrateIfNeeded(repo, ls, state.device.nickname, ctx.now());
-      if (n) toast(`Brought over ${n} car${n > 1 ? 's' : ''} from the old tracker.`);
+      migratedToast(n);
       load(); render();
     } }, field('Your nickname', nick, 'Shown on entries you log, so a shared car shows who logged what.'), h('button', { type: 'submit' }, 'Continue')),
     h('p', { class: 'small' }, 'Joining someone else’s car? Pick a nickname, then use Share → Scan.')));
@@ -136,8 +138,13 @@ function load() {
 export function start() {
   if (state.device.nickname) {
     const n = migrateIfNeeded(repo, ls, state.device.nickname, ctx.now());
-    if (n) toast(`Brought over ${n} car${n > 1 ? 's' : ''} from the old tracker.`);
+    migratedToast(n);
   }
   load();
   render();
+}
+
+function migratedToast(n) {
+  if (n > 0) toast(`Brought over ${n} car${n > 1 ? 's' : ''} from the old tracker.`);
+  else if (n < 0) toast('Couldn’t bring over data from the old tracker (storage may be full). It’s still there; this will retry next time.', 9000);
 }

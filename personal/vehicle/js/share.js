@@ -1,5 +1,5 @@
 // Sharing: the small QR payload (car name + nickname only) and the emailable JSON bundle.
-import { carToFiles, filesToCars, safeName, FORMAT, VERSION } from './model.js';
+import { carToFiles, filesToCars, safeName, FORMAT, VERSION, MONTHLY_KINDS, MAINT_KINDS } from './model.js';
 
 export const BUNDLE_FORMAT = 'thecache.vehicle.bundle';
 
@@ -22,6 +22,18 @@ export function makeBundle(cars, folderOf) {
   return { filename, text: JSON.stringify({ format: BUNDLE_FORMAT, version: VERSION, files }, null, 2) };
 }
 
+const KINDS = [...MONTHLY_KINDS, ...MAINT_KINDS];
+const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
+const validItem = x => isObj(x) && typeof x.id === "string" && !!x.id;
+const validEntry = e => validItem(e) && KINDS.includes(e.kind) && typeof e.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.date);
+function validFile(f) {
+  if (!isObj(f) || typeof f.carId !== "string" || !f.carId) return false;
+  if (f.entries !== undefined) return Array.isArray(f.entries) && f.entries.every(validEntry);
+  if (f.name !== undefined && typeof f.name !== "string") return false;
+  for (const k of ["services", "bills"]) if (f[k] !== undefined && !(Array.isArray(f[k]) && f[k].every(validItem))) return false;
+  if (f.drivers !== undefined && !(Array.isArray(f.drivers) && f.drivers.every(d => typeof d === "string"))) return false;
+  return true;
+}
 const BAD = 'This file isn’t a TheCache vehicle file, or it’s damaged or incomplete. Nothing was changed.';
 export function parseImport(text) {
   let o;
@@ -34,8 +46,8 @@ export function parseImport(text) {
   } else if (o.format === FORMAT) files = { single: o };
   else return { error: BAD };
   for (const f of Object.values(files)) {
-    if (!f || typeof f !== 'object' || typeof f.carId !== 'string' || (f.entries !== undefined && !Array.isArray(f.entries))) return { error: BAD };
-    if (f.version > VERSION) return { error: 'This file was made by a newer version of the app. Update the app, then try again. Nothing was changed.' };
+    if (f && f.version > VERSION) return { error: "This file was made by a newer version of the app. Update the app, then try again. Nothing was changed." };
+    if (!validFile(f)) return { error: BAD };
   }
   const cars = filesToCars(files);
   return cars.length ? { cars } : { error: BAD };

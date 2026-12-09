@@ -82,3 +82,19 @@ test('adoptCarId rewrites the id only', () => {
   const c = adoptCarId(a, 'new-id');
   eq([c.carId, c.name, c.entries.length], ['new-id', a.name, a.entries.length]);
 });
+
+test('FIX1/2: parseImport rejects bad entries and malformed car fields', () => {
+  const [a] = pair();
+  const mk = mut => { const files = JSON.parse(makeBundle([a], () => 'D').text); mut(files.files); return JSON.stringify(files); };
+  const month = f => Object.values(f).find(x => x.month);
+  const carF = f => Object.values(f).find(x => x.services);
+  const cases = {
+    noDate: mk(f => { month(f).entries[0] = { id: 'x', kind: 'fuel', amount: 5 }; }),
+    badKind: mk(f => { month(f).entries[0].kind = 'rocket'; }),
+    noId: mk(f => { delete month(f).entries[0].id; }),
+    billsString: mk(f => { carF(f).bills = 'oops'; }),
+    servicesNumber: mk(f => { carF(f).services = 5; }),
+  };
+  for (const [name, text] of Object.entries(cases)) ok(parseImport(text).error, name + ' should be rejected');
+  ok(parseImport(mk(f => { month(f).entries.push({ id: 'z', kind: 'fuel', date: '2026-12-01', deleted: true, updatedAt: T1 }); })).cars, 'tombstones are fine');
+});

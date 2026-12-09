@@ -1,6 +1,6 @@
 // Entry forms for every kind, plus paying a due item. Saves through ctx.commit.
 import { newEntry, upsert, remove, uid, PRIORITIES } from './model.js';
-import { validateEntry, nextDueAfter, addMonths, MANDATORY_KINDS } from './calc.js';
+import { validateEntry, nextDueAfter, addMonths, MANDATORY_KINDS, settleBill, laterDue } from './calc.js';
 import { h, field, openSheet, closeSheet, toast, money } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 
@@ -61,7 +61,9 @@ export function openEntryForm(ctx, kind, opts = {}) {
     extraSave = (car, entry) => {
       const d = Math.min(31, Math.max(1, Math.round(Number(day.value) || 1)));
       const b = car.bills.find(x => !x.deleted && x.kind === 'insurance');
-      const nextDue = opts.forDue && b ? nextDueAfter(b, opts.forDue) : nextDayOfMonth(entry.date, d);
+      // Paying from Due this week: settleBill rolls it after save. Editing an old payment: never move the due date.
+      const computed = nextDayOfMonth(entry.date, d);
+      const nextDue = !b ? computed : (opts.billId || e0.id) ? b.nextDue : laterDue(b, computed);
       const fields = { kind: 'insurance', label: 'Insurance', amount: entry.amount, policyAmount: entry.policyAmount, carsOnPolicy: entry.carsOnPolicy, repeat: 'monthly', nextDue };
       car.bills = upsert(car.bills, b ? { ...b, ...fields } : { id: uid(), include: true, ...fields }, ctx.now());
     };
@@ -96,6 +98,7 @@ export function openEntryForm(ctx, kind, opts = {}) {
     extraSave = (car, entry) => {
       const b = car.bills.find(x => !x.deleted && x.kind === kind);
       const fields = { kind, label: KIND_LABEL[kind], amount: entry.amount, repeat: 'yearly', nextDue: entry.nextDue };
+      if (e0.id) return; // editing an old payment must not move the bill's due date
       if (entry.nextDue) car.bills = upsert(car.bills, b ? { ...b, ...fields } : { id: uid(), include: true, ...fields }, ctx.now());
     };
   } else if (kind === 'deferred') {
@@ -134,10 +137,9 @@ export function openEntryForm(ctx, kind, opts = {}) {
     car.entries = upsert(car.entries, entry, now);
     if (!car.drivers.includes(by)) car.drivers.push(by);
     if (extraSave) extraSave(car, entry);
-    if (opts.billId && kind !== 'insurance' && !PAPERWORK.includes(kind)) {
-      const b = car.bills.find(x => x.id === opts.billId);
-      if (b) car.bills = upsert(car.bills, { ...b, nextDue: nextDueAfter(b, opts.forDue) }, now);
-    }
+    // Paperwork sets its own next due from the form; everything else paid from the list is settled here
+    // (monthly/yearly roll forward, never backwards; one-time bills are cleared).
+    if (opts.billId && !e0.id && !PAPERWORK.includes(kind)) car.bills = settleBill(car.bills, opts.billId, opts.forDue, now);
     if (opts.onSave) opts.onSave(car, entry, now);
     if (ctx.commit(car)) toast(`${KIND_LABEL[kind]} saved.`);
     if (addAnother) openEntryForm(ctx, kind, { ...opts, entry: undefined, prefill: { serviceId: undefined } });

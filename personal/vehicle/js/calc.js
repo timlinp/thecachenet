@@ -1,5 +1,5 @@
 // Pure calculations: averages, set-aside, projections, alerts. Every function takes `today`.
-import { live, PRIORITIES } from './model.js';
+import { live, PRIORITIES, upsert, remove } from "./model.js";
 
 export const MANDATORY_KINDS = ['insurance', 'registration', 'tags', 'inspection', 'emissions'];
 const DAY = 86400000;
@@ -43,17 +43,17 @@ export function weekly(car, today) {
 }
 
 export function fuelStats(car) {
-  const fills = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.odometer) > 0 && Number(e.gallons) > 0)
-    .sort((a, b) => a.odometer - b.odometer);
+  // Walk fills in date order. A fill whose odometer does not move forward is treated as a typo:
+  // its gallons still count, but it does not start a new span.
+  const fills = live(car.entries).filter(e => e.kind === "fuel" && Number(e.gallons) > 0)
+    .sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id));
   let dist = 0, gal = 0, prevFull = null, sinceGal = 0;
   for (const f of fills) {
+    const odo = Number(f.odometer) > 0 ? Number(f.odometer) : null;
     if (prevFull !== null) sinceGal += Number(f.gallons);
-    if (!f.full) continue;
-    if (prevFull !== null) {
-      const d = f.odometer - prevFull;
-      if (d > 0 && d <= 2000 && sinceGal > 0) { dist += d; gal += sinceGal; }
-    }
-    prevFull = f.odometer; sinceGal = 0;
+    if (!f.full || odo === null || (prevFull !== null && odo <= prevFull)) continue;
+    if (prevFull !== null && odo - prevFull <= 2000) { dist += odo - prevFull; gal += sinceGal; }
+    prevFull = odo; sinceGal = 0;
   }
   const latest = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.gallons) > 0)
     .sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id)).at(-1);
@@ -94,6 +94,14 @@ export function serviceStatus(car, service, today) {
   const dueDate = [byMonths, byMiles].filter(Boolean).sort()[0] ?? null;
   const overdue = (milesLeft !== null && milesLeft <= 0) || (byMonths !== null && byMonths < today);
   return { lastDate: last.date, lastOdo, lastCost: Number(last.amount) || null, dueDate, dueMiles, milesLeft, overdue, anchor: `${dueMiles ?? ''}|${byMonths ?? ''}` };
+}
+
+export const laterDue = (bill, date) => [bill.nextDue, date].filter(Boolean).sort().at(-1) ?? null;
+export function settleBill(bills, billId, forDue, now) {
+  const b = bills.find(x => x.id === billId && !x.deleted);
+  if (!b) return bills;
+  if (b.repeat !== "monthly" && b.repeat !== "yearly") return remove(bills, billId, now);
+  return upsert(bills, { ...b, nextDue: laterDue(b, nextDueAfter(b, forDue)) }, now);
 }
 
 export function nextDueAfter(bill, paidForDue) {
