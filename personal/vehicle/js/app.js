@@ -9,6 +9,7 @@ import { renderServices } from './services.js';
 import { renderShare } from './sharescreen.js';
 import { renderData } from './datascreen.js';
 import { renderAbout } from './about.js';
+import { APP_VERSION, APP_DATE } from './version.js';
 
 const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices, share: renderShare, data: renderData, about: renderAbout };
 export function registerScreen(name, render) { screens[name] = render; }
@@ -96,6 +97,7 @@ const footer = () => h('footer', { class: 'app-foot' },
   h('a', { href: 'https://thecache.net/' }, 'thecache.net'), ' · ',
   h('a', { href: 'https://ko-fi.com/thecachenet', rel: 'noopener' }, 'Support the developer (optional)'), ' · ',
   h('a', { href: '#about', onclick: e => { e.preventDefault(); go('about'); } }, 'About this app'),
+  h('div', { class: 'small ver' }, `Version ${APP_VERSION} · updated ${APP_DATE}`),
   h('div', { class: 'small' }, 'No GPS · no accounts · no tracking. Your data stays on this device.'));
 
 function firstRun(root) {

@@ -2,6 +2,7 @@
 import { makeBundle } from './share.js';
 import { h, openSheet } from './ui.js';
 import { downloadText, importFile } from './sharescreen.js';
+import { renderImportRecord, clearImportLog, LOG_LIMIT } from './importlog.js';
 
 const size = n => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
 
@@ -29,5 +30,14 @@ export function renderData(main, ctx) {
     h('p', {}, 'Download everything as one file to move to a new phone or keep as a backup. Restoring replaces everything on this device.'),
     h('div', { class: 'btnrow' },
       h('button', { disabled: !ctx.state.cars.length, onclick: () => { const b = makeBundle(ctx.state.cars, id => ctx.repo.folderOf(id)); downloadText('TheCache-vehicles.tcvehicle.json', b.text); } }, 'Download everything'),
-      restore, h('button', { class: 'danger', onclick: () => restore.click() }, 'Restore from backup…'))));
+      restore, h('button', { class: 'danger', onclick: () => restore.click() }, 'Restore from backup…')),
+    h('p', { class: 'small' }, 'To add a log from the old tracker without replacing anything, use Share → Import a file.')));
+
+  const log = ctx.state.device.importLog || [];
+  main.append(h('section', { class: 'box' }, h('h2', {}, `Import log (${log.length})`),
+    h('p', { class: 'small' }, `Each file imported on this device, newest first (last ${LOG_LIMIT} kept).`),
+    log.length ? h('div', { class: 'list' }, log.map((rec, i) => h('details', { class: 'importlog', open: i === 0 },
+      h('summary', {}, rec.file || 'File', h('small', {}, ` · ${new Date(rec.at).toLocaleString()}${rec.error ? ' · failed' : ''}`)),
+      renderImportRecord(rec)))) : h('p', { class: 'small' }, 'Nothing imported yet.'),
+    log.length ? h('button', { class: 'ghost mini', onclick: () => { if (confirm('Clear the import log? Your car data is not affected.')) { clearImportLog(ctx); ctx.render(); } } }, 'Clear log') : null));
 }

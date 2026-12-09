@@ -3,6 +3,8 @@ import { newCar, mergeCars } from './model.js';
 import { qrPayload, parseQr, makeBundle, parseImport, adoptCarId } from './share.js';
 import { h, field, openSheet, closeSheet, toast } from './ui.js';
 import { renderQr } from './qr.js';
+import { alignToLocal } from './migrate.js';
+import { saveImportLog, renderImportRecord } from './importlog.js';
 
 let qrRender = renderQr; // vendored qrcode-generator; falls back to the text code if it throws
 export function setQrRenderer(fn) { qrRender = fn; }
@@ -82,42 +84,61 @@ async function startScan(ctx, slot) {
   }
 }
 
-function importFile(ctx, file, { replaceAll = false } = {}) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    const r = parseImport(String(reader.result));
-    if (r.error) { toast(r.error, 8000); return; }
-    if (replaceAll) {
-      if (!confirm(`Replace everything on this device with the ${r.cars.length} car(s) in this file? Cars not in the file will be deleted.`)) return;
-      const res = ctx.repo.replaceAll(r.cars);
-      if (!res.ok) { toast(res.error + ' Your existing data was kept.', 9000); return; }
-      ctx.state.cars = ctx.repo.loadAll(); ctx.state.car = ctx.state.cars[0] || null;
-      if (ctx.state.car) ctx.setDevice({ lastCarId: ctx.state.car.carId });
-      ctx.render(); toast('Restored from backup.');
-      return;
-    }
-    const pending = [];
+const liveCount = car => car.entries.filter(e => !e.deleted).length;
+
+// Merge an imported car into one on this device and note what it added.
+function mergeInto(ctx, local, inc, rec) {
+  let lookalikes = 0;
+  if (rec.format === 'old') ({ car: inc, dropped: lookalikes } = alignToLocal(local, inc));
+  const have = new Set(local.entries.map(e => e.id));
+  const added = inc.entries.filter(e => !e.deleted && !have.has(e.id)).length;
+  const ok = ctx.commit(mergeCars(local, inc));
+  rec.cars.push(ok ? { name: inc.name, into: local.name, action: 'merged', added, already: liveCount(inc) - added, lookalikes }
+    : { name: inc.name, action: 'failed' });
+}
+
+// Ask what to do with a car this device doesn't have yet. Resolves when the sheet closes.
+function chooseFor(ctx, inc, rec) {
+  let done = false;
+  const pick = carPicker(ctx);
+  const finish = fn => { done = true; closeSheet(); fn(); };
+  return openSheet('Import car', h('div', { class: 'form' },
+    h('p', {}, h('b', {}, inc.name), inc.model ? ` (${inc.model})` : '', ` · ${liveCount(inc)} entries`),
+    h('button', { onclick: () => finish(() => {
+      const ok = ctx.commit(inc);
+      rec.cars.push(ok ? { name: inc.name, action: 'added', added: liveCount(inc) } : { name: inc.name, action: 'failed' });
+    }) }, 'Add as a new car'),
+    ctx.state.cars.length ? h('div', { class: 'box' }, field('Or merge into', pick), h('button', { class: 'ghost', onclick: () => finish(() => {
+      const local = ctx.state.cars.find(c => c.carId === pick.value);
+      mergeInto(ctx, local, adoptCarId(inc, local.carId), rec);
+    }) }, 'Merge')) : null)).then(() => { if (!done) rec.cars.push({ name: inc.name, action: 'not imported' }); });
+}
+
+async function importFile(ctx, file, { replaceAll = false } = {}) {
+  let text;
+  try { text = await file.text(); } catch { toast('Could not read that file.'); return; }
+  const r = parseImport(text, { by: ctx.state.device.nickname || 'Me', today: ctx.today() });
+  const rec = { id: ctx.now() + '-' + Math.random().toString(36).slice(2, 7), at: ctx.now(), file: file.name, format: r.format,
+    mode: replaceAll ? 'restore' : 'import', cars: [], skipped: r.skipped || [],
+    noOdometer: !!r.cars?.some(c => c.entries.some(e => e.kind === 'fuel' && e.tripMiles && !e.odometer)) };
+  if (r.error) { rec.error = r.error; saveImportLog(ctx, rec); toast(r.error, 8000); return; }
+  if (replaceAll) {
+    if (!confirm(`Replace everything on this device with the ${r.cars.length} car(s) in this file? Cars not in the file will be deleted.`)) return;
+    const res = ctx.repo.replaceAll(r.cars);
+    if (!res.ok) { rec.error = res.error + ' Your existing data was kept.'; saveImportLog(ctx, rec); toast(rec.error, 9000); return; }
+    rec.cars = r.cars.map(c => ({ name: c.name, action: 'restored', added: liveCount(c) }));
+    ctx.state.cars = ctx.repo.loadAll(); ctx.state.car = ctx.state.cars[0] || null;
+    if (ctx.state.car) ctx.setDevice({ lastCarId: ctx.state.car.carId });
+  } else {
     for (const inc of r.cars) {
       const local = ctx.state.cars.find(c => c.carId === inc.carId);
-      if (local) { ctx.commit(mergeCars(local, inc)); toast(`Merged records into ${local.name}.`); }
-      else pending.push(inc);
+      if (local) mergeInto(ctx, local, inc, rec);
+      else await chooseFor(ctx, inc, rec);
     }
-    const next = () => {
-      const inc = pending.shift();
-      if (!inc) return;
-      const pick = carPicker(ctx);
-      openSheet('Import car', h('div', { class: 'form' },
-        h('p', {}, h('b', {}, inc.name), ` · ${inc.entries.filter(e => !e.deleted).length} entries`),
-        h('button', { onclick: () => { closeSheet(); ctx.commit(inc); toast(`Added ${inc.name}.`); next(); } }, 'Add as a new car'),
-        ctx.state.cars.length ? h('div', { class: 'box' }, field('Or merge into', pick), h('button', { class: 'ghost', onclick: () => {
-          const local = ctx.state.cars.find(c => c.carId === pick.value);
-          closeSheet(); ctx.commit(mergeCars(local, adoptCarId(inc, local.carId))); toast(`Merged into ${local.name}.`); next();
-        } }, 'Merge')) : null));
-    };
-    next();
-  };
-  reader.onerror = () => toast('Could not read that file.');
-  reader.readAsText(file);
+  }
+  saveImportLog(ctx, rec);
+  ctx.render();
+  openSheet('Import log', h('div', {}, renderImportRecord(rec), h('p', { class: 'small' }, 'This record is also kept under Data → Import log.')));
 }
 export { importFile };
 
@@ -147,7 +168,7 @@ export function renderShare(main, ctx) {
 
   const file = h('input', { type: 'file', accept: '.json,application/json', class: 'visually-hidden', onchange: e => { if (e.target.files[0]) importFile(ctx, e.target.files[0]); e.target.value = ''; } });
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Import a file'),
-    h('p', {}, 'Open a .tcvehicle.json file someone sent you (or a backup). Matching cars merge; others can be added or merged.'),
+    h('p', {}, 'Open a .tcvehicle.json file someone sent you, a backup, or a log downloaded from the old tracker (vehicle-cost-data.json). Matching cars merge; others can be added or merged. Each import is listed under Data → Import log.'),
     file, h('button', { class: 'ghost', onclick: () => file.click() }, 'Choose file…')));
 }
 export { sendBundle };

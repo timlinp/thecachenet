@@ -1,5 +1,10 @@
 // Sharing: the small QR payload (car name + nickname only) and the emailable JSON bundle.
 import { carToFiles, filesToCars, safeName, FORMAT, VERSION, MONTHLY_KINDS, MAINT_KINDS } from './model.js';
+import { isV1, migrateV1 } from './migrate.js';
+
+// Old-tracker imports are stamped as older than anything edited on this device, so edits made
+// here always win and importing the same old file again changes nothing.
+export const LEGACY_STAMP = '2000-01-01T00:00:00.000Z';
 
 export const BUNDLE_FORMAT = 'thecache.vehicle.bundle';
 
@@ -37,22 +42,29 @@ function validFile(f) {
   return true;
 }
 const BAD = 'This file isn’t a TheCache vehicle file, or it’s damaged or incomplete. Nothing was changed.';
-export function parseImport(text) {
+// Returns { cars, format: 'bundle' | 'car' | 'old', skipped: [] } or { error }.
+export function parseImport(text, { by = 'Me', today } = {}) {
   let o;
   try { o = JSON.parse(text); } catch { return { error: BAD + ' (It isn’t valid JSON — it may have been cut off.)' }; }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return { error: BAD };
-  let files;
+  if (isV1(o)) {
+    const skipped = [];
+    let cars;
+    try { cars = migrateV1(o, by, LEGACY_STAMP, { skipped, today: today || new Date().toISOString().slice(0, 10) }); } catch { return { error: BAD }; }
+    return cars.length ? { cars, format: 'old', skipped } : { error: 'That old tracker file has no vehicles in it. Nothing was changed.' };
+  }
+  let files, format;
   if (o.format === BUNDLE_FORMAT) {
     if (!o.files || typeof o.files !== 'object' || Array.isArray(o.files)) return { error: BAD + ' (The bundle has no files in it.)' };
-    files = o.files;
-  } else if (o.format === FORMAT) files = { single: o };
+    files = o.files; format = 'bundle';
+  } else if (o.format === FORMAT) { files = { single: o }; format = 'car'; }
   else return { error: BAD };
   for (const f of Object.values(files)) {
     if (f && f.version > VERSION) return { error: "This file was made by a newer version of the app. Update the app, then try again. Nothing was changed." };
     if (!validFile(f)) return { error: BAD };
   }
   const cars = filesToCars(files);
-  return cars.length ? { cars } : { error: BAD };
+  return cars.length ? { cars, format, skipped: [] } : { error: BAD };
 }
 
 export const adoptCarId = (car, newId) => ({ ...car, carId: newId });

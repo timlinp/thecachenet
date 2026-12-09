@@ -1,5 +1,6 @@
 // About this app: what it is, its privacy promise, and third-party software with the licenses it is used under.
 import { h } from './ui.js';
+import { CHANGELOG, APP_VERSION, APP_DATE } from './version.js';
 
 const MIT_TEXT = `Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -39,7 +40,12 @@ const reflow = s => s.split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ')).joi
 export function renderAbout(main) {
   main.append(h('section', { class: 'box' }, h('h2', {}, 'About this app'),
     h('p', {}, 'Vehicle Cost Tracker by ', h('a', { href: 'https://thecache.net/' }, 'thecache.net'), '. Free to use.'),
+    h('p', {}, `Version ${APP_VERSION}, updated ${APP_DATE}.`),
     h('p', { class: 'small' }, 'No GPS, no accounts, no ads, no tracking. Your data stays on this device unless you send it yourself.')));
+  main.append(h('section', { class: 'box' }, h('h2', {}, 'What’s new'),
+    ...CHANGELOG.map((v, i) => h('details', { class: 'release', open: i === 0 },
+      h('summary', {}, h('b', {}, `Version ${v.version}`), h('small', {}, ` · ${v.date}`)),
+      h('ul', {}, v.changes.map(c => h('li', {}, c)))))));
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Third-party software'),
     h('p', {}, 'This app includes the following open-source software, used under the licenses shown.'),
     ...CREDITS.map(c => h('div', { class: 'credit' },
