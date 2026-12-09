@@ -241,3 +241,22 @@ test('catch-up note when an item is due before steady saving covers it', () => {
   near(it.perWeek, 70 / 26); near(it.catchUp, 70 - 70 / 26 * 4);
   ok(/may need about \$59/.test(it.note), it.note);
 });
+
+test('budgetOf applies defaults', () => {
+  eq(C.budgetOf({}, TODAY), { every: 'week', start: TODAY, method: 'steady' });
+  eq(C.budgetOf({ pay: { every: '2weeks', start: '2026-11-28' }, method: 'jars' }, TODAY), { every: '2weeks', start: '2026-11-28', method: 'jars' });
+});
+
+test('nextPayday lands on the pay grid, on or after today', () => {
+  eq(C.nextPayday({ every: 'week', start: TODAY }, TODAY), TODAY);
+  eq(C.nextPayday({ every: 'week', start: '2027-01-08' }, TODAY), '2027-01-08', 'future start');
+  eq(C.nextPayday({ every: 'week', start: '2026-12-05' }, TODAY), '2026-12-12');
+  eq(C.nextPayday({ every: '2weeks', start: '2026-11-28' }, TODAY), '2026-12-12');
+  const far = C.nextPayday({ every: '2weeks', start: '2025-01-03' }, TODAY);
+  ok(far >= TODAY && C.daysBetween('2025-01-03', far) % 14 === 0 && C.daysBetween(TODAY, far) < 14, far);
+});
+
+test('paycheckWeeks is 1 weekly, 2 bi-weekly', () => {
+  eq(C.paycheckWeeks({ every: 'week' }), 1);
+  eq(C.paycheckWeeks({ every: '2weeks' }), 2);
+});

@@ -1,5 +1,6 @@
 // Home: alert bar, Quick Fuel, actual vs suggested weekly, set-aside breakdown, due this week, projections.
-import { summary, alerts, fuelStats } from './calc.js';
+import { summary, alerts, fuelStats, budgetOf, paycheckWeeks, nextPayday } from './calc.js';
+import { openBudgetSettings } from './budget.js';
 import { PRIORITIES } from './model.js';
 import { h, money } from './ui.js';
 import { minusButton, openAddItem } from './services.js';
@@ -8,6 +9,17 @@ import { minusButton, openAddItem } from './services.js';
 function removable(ctx, car, i) {
   const x = i.source === 'service' ? car.services.find(s => s.id === i.ref) : i.source === 'bill' ? car.bills.find(b => b.id === i.ref) : null;
   return x ? minusButton(ctx, i.source, x) : null;
+}
+
+const payDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+// The car's cost per paycheck: weekly suggestion × 1 or 2, split into fuel and set-aside.
+function paycheckRow(ctx, s, today) {
+  const pay = budgetOf(ctx.state.device, today), n = paycheckWeeks(pay);
+  return h('div', { class: 'paycheck' },
+    h('div', { class: 'row-line' }, h('span', {}, h('b', {}, 'Per paycheck'), h('small', {}, n === 2 ? ' · every 2 weeks' : ' · weekly')), h('span', {}, h('b', {}, money(s.suggested * n)))),
+    h('div', { class: 'row-line small' }, h('span', {}, `fuel ${money(s.fuelAvg * n)} + set aside ${money(s.saveForUpcoming * n)} · next payday ${payDay(nextPayday(pay, today))}`),
+      h('button', { class: 'ghost mini', onclick: () => openBudgetSettings(ctx) }, '⚙ Pay & saving')));
 }
 
 export const PRIORITY_LABEL = { mandatory: 'Mandatory', safety: 'Safety', needed: 'Needed', comfort: 'Comfort' };
@@ -32,6 +44,7 @@ export function renderHome(main, ctx) {
       h('div', {}, h('small', {}, 'Avg actual weekly'), h('strong', {}, s.enoughData || s.avgActual ? money(s.avgActual) : '—')),
       h('div', { class: 'hl' }, h('small', {}, 'Suggested weekly'), h('strong', {}, money(s.suggested)))),
     h('div', { class: 'row-line' }, h('span', {}, 'Fuel (avg)'), h('span', {}, money(s.fuelAvg))),
+    paycheckRow(ctx, s, today),
     h('details', { class: 'setaside', open: state.openSetAside ?? true, ontoggle: e => { state.openSetAside = e.target.open; } },
       h('summary', { class: 'row-line' }, h('span', {}, 'Save for upcoming'), h('span', {}, money(s.saveForUpcoming))),
       groups.length ? groups.map(([p, items]) => h('div', { class: 'grp' },

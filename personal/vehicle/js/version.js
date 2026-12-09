@@ -2,6 +2,16 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.7.0', date: '2026-12-09',
+    changes: [
+      'Engine type per car (gas, diesel, hybrid, electric), set when adding a car or in Car settings.',
+      'Recommended maintenance now depends on the engine type and shows a typical cost for each item.',
+      '+ Add item: pick from the list, optionally enter when it was last done, and Confirm. Every field can stay blank.',
+      'Items save from day one: 1/52 of the cost per week to start, adjusting once your mileage is known. Items due soon show how much extra may be needed.',
+      'Pay & saving: set weekly or every-2-weeks pay and a payday; Home shows the car’s cost per paycheck and the next payday.',
+    ],
+  },
+  {
     version: '0.6.0', date: '2026-12-09',
     changes: [
       'Recommended schedules on the Service screen, grouped Safety / Needed / Comfort: tap + to add one to the car, then adjust it.',

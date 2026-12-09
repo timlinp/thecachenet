@@ -123,3 +123,11 @@ button.pm { min-width: 2rem; font-weight: 700; margin-left: .4rem; }
 .item .amt { display: inline-flex; align-items: center; gap: .2rem; }
 .additem .pm-add { font-weight: 700; color: var(--amber); padding: 0 .4rem; }
 .additem .entry { cursor: pointer; }
+/* Per paycheck line and Pay & saving settings */
+.paycheck { border-top: 1px dashed var(--line); margin-top: .3rem; padding-top: .3rem; }
+.paycheck .row-line.small { align-items: center; gap: .5rem; }
+.choices { border: 1px solid var(--line); border-radius: 4px; padding: .5rem .7rem; margin: .4rem 0; }
+.choices legend { padding: 0 .3rem; font-size: .85rem; }
+.choice { display: flex; gap: .6rem; align-items: flex-start; padding: .35rem 0; }
+.choice small { display: block; }
+.choice.off { opacity: .55; }

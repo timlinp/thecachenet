@@ -215,3 +215,19 @@ export function validateEntry(entry, today) {
   if (entry.kind === 'fuel' && entry.gallons !== undefined && entry.gallons !== '' && !(Number(entry.gallons) >= 0)) return 'Gallons must be 0 or more.';
   return null;
 }
+
+// Pay schedule and saving method (device settings), with defaults: weekly, from today, steady.
+export const budgetOf = (device = {}, today) => ({
+  every: device.pay?.every === '2weeks' ? '2weeks' : 'week',
+  start: /^\d{4}-\d{2}-\d{2}$/.test(device.pay?.start || '') ? device.pay.start : today,
+  method: device.method === 'jars' ? 'jars' : 'steady',
+});
+
+export const paycheckWeeks = pay => (pay.every === '2weeks' ? 2 : 1);
+
+// First payday on or after today: the start itself, or the next date on its 7/14-day grid.
+export function nextPayday(pay, today) {
+  if (pay.start >= today) return pay.start;
+  const step = 7 * paycheckWeeks(pay);
+  return addDays(pay.start, Math.ceil(daysBetween(pay.start, today) / step) * step);
+}
