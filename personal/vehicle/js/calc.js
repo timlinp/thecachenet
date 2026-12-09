@@ -1,5 +1,6 @@
 // Pure calculations: averages, set-aside, projections, alerts. Every function takes `today`.
-import { live, PRIORITIES, upsert, remove } from "./model.js";
+import { live, PRIORITIES, upsert, remove, powertrainOf } from "./model.js";
+import { typicalCost } from "./schedules.js";
 
 export const MANDATORY_KINDS = ['insurance', 'registration', 'tags', 'inspection', 'emissions'];
 const DAY = 86400000;
@@ -76,6 +77,33 @@ export function milesPerDay(car) {
   return days >= 14 && b.odo > a.odo ? (b.odo - a.odo) / days : null;
 }
 
+// Miles driven per week: from odometer readings, else from trip miles on fuel entries (the first
+// fill's miles were driven before the span starts, so they don't count). null when unknown.
+export function milesPerWeek(car) {
+  const mpd = milesPerDay(car);
+  if (mpd) return mpd * 7;
+  const trips = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.tripMiles) > 0 && e.date).sort((a, b) => a.date.localeCompare(b.date));
+  if (trips.length < 2) return null;
+  const days = daysBetween(trips[0].date, trips.at(-1).date);
+  if (days < 14) return null;
+  return trips.slice(1).reduce((s, e) => s + Number(e.tripMiles), 0) / (days / 7);
+}
+
+// How many weeks one cycle of a service lasts: the sooner of its months and miles intervals,
+// or 52 weeks (save 1/52 a week) when neither can be worked out yet.
+export const FALLBACK_CYCLE_WEEKS = 52;
+export function cycleWeeks(service, mpw) {
+  const known = [];
+  if (Number(service.everyMonths) > 0) known.push(Number(service.everyMonths) * 52 / 12);
+  if (Number(service.everyMiles) > 0 && mpw > 0) known.push(Number(service.everyMiles) / mpw);
+  return known.length ? Math.min(...known) : FALLBACK_CYCLE_WEEKS;
+}
+
+export const serviceEstimate = (car, service, st) =>
+  Number(service.estimate) || st?.lastCost || typicalCost(service.item, powertrainOf(car)) || 0;
+
+const CATCH_UP_DAYS = 56;
+
 export function serviceStatus(car, service, today) {
   const done = live(car.entries).filter(e => e.serviceId === service.id && e.date)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.odometer || 0) - (b.odometer || 0));
@@ -121,14 +149,22 @@ export function setAside(car, today) {
     items.push({ key: 'bill:' + b.id, source: 'bill', ref: b.id, kind: b.kind, label: b.label || b.kind, priority, amount, dueDate: b.nextDue || null,
       perWeek, include: includeFor(priority, b.include), locked: priority === 'mandatory', note: b.nextDue && b.nextDue < today ? 'overdue' : '', anchor: b.nextDue || '' });
   }
+  const mpw = milesPerWeek(car);
   for (const s of live(car.services || [])) {
     const st = serviceStatus(car, s, today);
-    const base = { key: 'service:' + s.id, source: 'service', ref: s.id, kind: 'maintenance', label: s.item, priority: s.priority || 'needed', locked: false };
-    if (!st) { items.push({ ...base, amount: Number(s.estimate) || 0, dueDate: null, perWeek: 0, include: false, note: 'when was this last done?', anchor: '' }); continue; }
-    const estimate = Number(s.estimate) || st.lastCost || 0;
-    const due = st.dueDate || today;
-    items.push({ ...base, amount: estimate, dueDate: st.dueDate, milesLeft: st.milesLeft, perWeek: estimate ? estimate / weeksUntil(due, today) : 0,
-      include: includeFor(base.priority, s.include), note: st.overdue ? 'overdue' : estimate ? '' : 'add a cost estimate', anchor: st.anchor, overdue: st.overdue });
+    const priority = s.priority || 'needed';
+    const estimate = serviceEstimate(car, s, st);
+    const cycle = cycleWeeks(s, mpw);
+    const perWeek = estimate / cycle;
+    let note = !estimate ? 'add a cost estimate' : !st ? 'saving from today; add when it was last done for a due date' : st.overdue ? 'overdue' : '';
+    let catchUp;
+    if (estimate && st?.dueDate && !st.overdue && daysBetween(today, st.dueDate) <= CATCH_UP_DAYS) {
+      const short = estimate - perWeek * weeksUntil(st.dueDate, today);
+      if (short > 0) { catchUp = short; note = `due soon, may need about $${Math.round(short)} extra`; }
+    }
+    items.push({ key: 'service:' + s.id, source: 'service', ref: s.id, kind: 'maintenance', label: s.item, priority, locked: false,
+      amount: estimate, cycle, perWeek, dueDate: st ? st.dueDate : null, milesLeft: st ? st.milesLeft : undefined,
+      include: includeFor(priority, s.include), note, catchUp, anchor: st ? st.anchor : '', overdue: st ? st.overdue : false });
   }
   for (const e of live(car.entries).filter(e => e.kind === 'deferred' && e.status !== 'done')) {
     const priority = e.priority || 'needed', estimate = Number(e.estimate) || 0;

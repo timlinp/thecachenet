@@ -84,10 +84,6 @@ test('service due: earlier of miles-based and months-based dates', () => {
   eq(serviceStatus(c, svc(c, 'Brakes'), TODAY), null);
 });
 
-test('service with no history asks when it was last done', () => {
-  const it = setAside(oilCar(), TODAY).find(i => i.label === 'Timing belt');
-  eq([it.include, it.note, it.perWeek], [false, 'when was this last done?', 0]);
-});
 
 test('MPG survives messy fuel logs', () => {
   const c = mk();
@@ -125,7 +121,12 @@ test('summary: suggested = fuel avg + set-aside, with projections', () => {
   c.bills.push(bill('insurance', 96, 'monthly', '2026-12-15'), bill('registration', 85, 'yearly', '2027-03-01', {}));
   c.bills[1].include = false; // mandatory: ignored, still counted
   const s = summary(c, TODAY);
-  near(s.saveForUpcoming, 96 * 12 / 52 + 85 / 52);
+  const bills = s.items.filter(i => i.source === 'bill').reduce((t, i) => t + i.perWeek, 0);
+  near(bills, 96 * 12 / 52 + 85 / 52);
+  // Services with no history save from day one (0.7.0), so they add to set-aside too.
+  const services = s.items.filter(i => i.source === 'service' && i.include).reduce((t, i) => t + i.perWeek, 0);
+  ok(services > 0, 'services count');
+  near(s.saveForUpcoming, bills + services);
   near(s.suggested, 50 + s.saveForUpcoming);
   near(s.daily, s.suggested / 7); near(s.monthly, s.suggested * 52 / 12); near(s.yearly, s.suggested * 52);
   near(s.actualYearly, 50 * 52);
@@ -171,4 +172,72 @@ test('FIX6/7: settleBill rolls forward, never backwards, and clears one-time bil
   const once = bill('other', 300, 'none', '2026-12-20');
   eq(settleBill([once], once.id, '2026-12-20', NOW)[0].deleted, true);
   eq(laterDue(b, '2026-06-01'), '2027-01-15'); eq(laterDue(b, '2027-03-01'), '2027-03-01');
+});
+
+// Steady saving (0.7.0). Namespace import so a missing export fails the test, not the whole suite.
+import * as C from '../js/calc.js';
+import { addItem, recommendedFor } from '../js/schedules.js';
+const bare = () => newCar({ name: 'Daily', by: 'Pat', now: NOW });
+const fuelAt = (c, date, f) => add(c, 'fuel', { date, amount: 40, gallons: 10, full: true, ...f });
+const brakePads = c => addItem(c, recommendedFor('gas').find(r => r.item === 'Brake pads'), { estimate: 250, today: TODAY, now: NOW, by: 'Pat' });
+const itemFor = (c, label) => setAside(c, TODAY).find(i => i.label === label);
+
+test('milesPerWeek from odometer readings', () => {
+  const c = bare(); fuelAt(c, '2026-11-01', { odometer: 10000 }); fuelAt(c, '2026-12-01', { odometer: 10900 });
+  near(C.milesPerWeek(c), 210);
+});
+
+test('milesPerWeek from trip miles when there is no odometer', () => {
+  const c = bare(); fuelAt(c, '2026-11-01', { tripMiles: 300 }); fuelAt(c, '2026-11-15', { tripMiles: 300 }); fuelAt(c, '2026-11-29', { tripMiles: 300 });
+  near(C.milesPerWeek(c), 150, 0.01, 'miles after the first fill over the 4 weeks spanned');
+});
+
+test('milesPerWeek is null without a usable rate', () => {
+  const one = bare(); fuelAt(one, '2026-11-01', { odometer: 10000 });
+  eq(C.milesPerWeek(one), null, 'one reading');
+  const close = bare(); fuelAt(close, '2026-11-01', { odometer: 10000 }); fuelAt(close, '2026-11-08', { odometer: 10300 });
+  eq(C.milesPerWeek(close), null, 'readings 7 days apart');
+  const back = bare(); fuelAt(back, '2026-11-01', { odometer: 10000 }); fuelAt(back, '2026-12-01', { odometer: 9000 });
+  eq(C.milesPerWeek(back), null, 'odometer going down');
+  const trip = bare(); fuelAt(trip, '2026-11-01', { tripMiles: 300 });
+  eq(C.milesPerWeek(trip), null, 'a single trip-miles entry');
+});
+
+test('cycleWeeks: smaller of miles and months, 52 when neither is known', () => {
+  eq(C.cycleWeeks({ everyMiles: 50000 }, null), 52);
+  near(C.cycleWeeks({ everyMiles: 50000 }, 250), 200);
+  near(C.cycleWeeks({ everyMonths: 48 }, null), 208);
+  near(C.cycleWeeks({ everyMiles: 5000, everyMonths: 6 }, 250), 20);
+  near(C.cycleWeeks({ everyMiles: 5000, everyMonths: 6 }, 100), 26);
+});
+
+test('steady amount starts at 1/52 for a miles-only item with unknown mileage', () => {
+  const it = itemFor(brakePads(bare()), 'Brake pads');
+  near(it.perWeek, 250 / 52); eq(it.include, true);
+  ok(it.note.startsWith('saving from today'), it.note);
+});
+
+test('steady amount follows mileage once known', () => {
+  const c = brakePads(bare()); fuelAt(c, '2026-11-01', { odometer: 10000 }); fuelAt(c, '2026-11-29', { odometer: 11000 });
+  near(itemFor(c, 'Brake pads').perWeek, 1.25);
+});
+
+test('car saved by 0.6.0 still works (no engine type, no addedAt, old Brakes item)', () => {
+  const c = { carId: 'old', name: 'Old', model: '', drivers: [], services: [{ id: 'br', item: 'Brakes', priority: 'safety', everyMiles: 100000, everyMonths: null, include: true }], bills: [], entries: [] };
+  near(itemFor(c, 'Brakes').perWeek, 250 / 52);
+});
+
+test('unknown item with no cost saves 0 without NaN', () => {
+  const c = bare(); c.services.push({ id: 'x', item: 'Spaceship', priority: 'needed', everyMiles: 1000, include: true });
+  const it = itemFor(c, 'Spaceship');
+  eq([it.perWeek, it.note], [0, 'add a cost estimate']);
+});
+
+test('catch-up note when an item is due before steady saving covers it', () => {
+  const c = bare(); const oil = c.services[0];
+  Object.assign(oil, { everyMiles: null, everyMonths: 6, estimate: 70 });
+  add(c, 'maintenance', { date: '2026-07-06', item: 'Oil change', serviceId: oil.id, amount: 70 });
+  const it = itemFor(c, 'Oil change');
+  near(it.perWeek, 70 / 26); near(it.catchUp, 70 - 70 / 26 * 4);
+  ok(/may need about \$59/.test(it.note), it.note);
 });
