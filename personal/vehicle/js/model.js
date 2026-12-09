@@ -85,3 +85,37 @@ export function folderFor(car, takenFolders) {
   const base = safeName(car.name);
   return takenFolders.has(base) ? `${base} (${car.carId.slice(0, 4)})` : base;
 }
+
+// Merge another copy of the same car (from QR-linked phone or an imported file) into the local one.
+const newer = (x, y) => ((y.updatedAt || '') > (x.updatedAt || '') ? y : x);
+function unionById(local = [], incoming = [], patch) {
+  const map = new Map(local.map(x => [x.id, x]));
+  for (const y of incoming) {
+    const x = map.get(y.id);
+    map.set(y.id, x ? (patch ? patch(x, y, newer(x, y)) : newer(x, y)) : y);
+  }
+  return [...map.values()];
+}
+export function mergeCars(local, incoming) {
+  const renamed = (incoming.nameUpdatedAt || '') > (local.nameUpdatedAt || '');
+  const bills = unionById(local.bills, incoming.bills, (x, y, win) =>
+    win.deleted || x.deleted || y.deleted ? win : { ...win, nextDue: [x.nextDue, y.nextDue].filter(Boolean).sort().at(-1) ?? win.nextDue });
+  let entries = unionById(local.entries, incoming.entries);
+  const best = new Map();
+  for (const e of entries) {
+    if (e.deleted || !e.billId || !e.forDue) continue;
+    const k = e.billId + '|' + e.forDue, cur = best.get(k);
+    if (!cur || (e.updatedAt + e.id) > (cur.updatedAt + cur.id)) best.set(k, e);
+  }
+  entries = entries.filter(e => e.deleted || !e.billId || !e.forDue || best.get(e.billId + '|' + e.forDue) === e);
+  return {
+    ...local,
+    name: renamed ? incoming.name : local.name,
+    model: renamed ? incoming.model : local.model,
+    nameUpdatedAt: renamed ? incoming.nameUpdatedAt : local.nameUpdatedAt,
+    drivers: [...new Set([...(local.drivers || []), ...(incoming.drivers || [])])],
+    services: unionById(local.services, incoming.services),
+    bills,
+    entries: sortEntries(entries),
+  };
+}

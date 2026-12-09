@@ -8,7 +8,7 @@
 <ul id="fails"></ul>
 <script type="module">
 import { run } from './tests/harness.js';
-const suites = ['smoke', 'model', 'calc', 'migrate', 'storage'];
+const suites = ['smoke', 'model', 'calc', 'migrate', 'storage', 'share'];
 const errs = [];
 for (const s of suites) {
   try { await import(`./tests/${s}.test.js`); } catch (e) { errs.push(s + ": " + e.message); }
