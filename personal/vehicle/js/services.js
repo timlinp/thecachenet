@@ -1,6 +1,6 @@
 // Service screen: the service schedule, recurring bills, and car settings (rename / delete).
 import { live, upsert, remove, uid, PRIORITIES, POWERTRAINS, POWERTRAIN_LABEL, powertrainOf } from './model.js';
-import { serviceStatus, setAside, MANDATORY_KINDS } from './calc.js';
+import { serviceStatus, setAside, MANDATORY_KINDS, everyOf, repeatLabel } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 import { KIND_LABEL } from './forms.js';
@@ -86,12 +86,28 @@ function editService(ctx, s = null) {
   openSheet(s ? 'Edit service' : 'Add service', form);
 }
 
+const REPEAT_OPTIONS = [['weekly', 'Weekly'], ['2weeks', 'Every 2 weeks'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['none', 'One time'], ['custom', 'Custom…']];
+// "Repeats" picker shared by bills and car payments. Custom reveals "Every [n] [weeks|months]".
+export function scheduleFields(b, fallback, label = 'Repeats') {
+  const repeat = h('select', {}, REPEAT_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === (b?.repeat || fallback) }, l)));
+  const ev = everyOf(b || {});
+  const n = num(b?.repeat === 'custom' ? ev.n : 1, { step: '1', min: '1', max: '52' });
+  const unit = h('select', {}, [['weeks', 'weeks'], ['months', 'months']].map(([v, l]) => h('option', { value: v, selected: v === ev.unit }, l)));
+  const custom = h('div', { class: 'grid2' }, field('Every', n), field('Unit', unit));
+  const sync = () => { custom.hidden = repeat.value !== 'custom'; };
+  repeat.onchange = sync; sync();
+  return {
+    repeatField: field(label, repeat), custom,
+    read: () => (repeat.value === 'custom' ? { repeat: 'custom', every: everyOf({ every: { n: Number(n.value), unit: unit.value } }) } : { repeat: repeat.value, every: undefined }),
+  };
+}
+
 function editBill(ctx, b = null) {
   const kinds = ['insurance', 'registration', 'tags', 'inspection', 'emissions', 'other'];
   const kind = h('select', { disabled: !!b }, kinds.map(k => h('option', { value: k, selected: k === (b?.kind || 'registration') }, KIND_LABEL[k])));
   const label = h('input', { value: b?.label || '', maxLength: 40, placeholder: 'Optional label' });
   const amt = num(b?.amount, { step: '0.01' });
-  const repeat = h('select', {}, [['monthly', 'Monthly'], ['yearly', 'Yearly'], ['none', 'One time']].map(([v, l]) => h('option', { value: v, selected: v === (b?.repeat || 'yearly') }, l)));
+  const sched = scheduleFields(b, 'yearly');
   const next = h('input', { type: 'date', value: b?.nextDue || '' });
   const err = h('p', { class: 'err', role: 'alert' });
   const form = h('form', { class: 'form', onsubmit: e => {
@@ -99,10 +115,12 @@ function editBill(ctx, b = null) {
     if (!next.value) { err.textContent = 'Set the next due date.'; return; }
     if (amt.value === '' || Number(amt.value) < 0) { err.textContent = 'Enter an amount of 0 or more.'; return; }
     const car = structuredClone(ctx.state.car);
-    car.bills = upsert(car.bills, { id: b?.id || uid(), include: true, ...b, kind: kind.value, label: label.value.trim() || KIND_LABEL[kind.value],
-      amount: Number(amt.value), repeat: repeat.value, nextDue: next.value }, ctx.now());
+    const bill = { id: b?.id || uid(), include: true, ...b, kind: kind.value, label: label.value.trim() || KIND_LABEL[kind.value],
+      amount: Number(amt.value), ...sched.read(), nextDue: next.value };
+    if (!bill.every) delete bill.every;
+    car.bills = upsert(car.bills, bill, ctx.now());
     closeSheet(); ctx.commit(car);
-  } }, field('Type', kind), field('Label', label), h('div', { class: 'grid2' }, field('Amount ($)', amt), field('Repeats', repeat)), field('Next due', next), err,
+  } }, field('Type', kind), field('Label', label), h('div', { class: 'grid2' }, field('Amount ($)', amt), sched.repeatField), sched.custom, field('Next due', next), err,
     h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
       b ? h('button', { type: 'button', class: 'danger', onclick: () => {
         if (!confirm(`Remove the ${b.label} bill? Past payments stay in history.`)) return;
@@ -155,7 +173,7 @@ export function renderServices(main, ctx) {
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Bills'),
     h('p', { class: 'small' }, 'Insurance, registration, tags, inspection and emissions. Mandatory bills always count toward set-aside.'),
     h('div', { class: 'list' }, live(car.bills).length ? live(car.bills).map(b => h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editBill(ctx, b), onkeydown: e => { if (e.key === 'Enter') editBill(ctx, b); } },
-      h('span', {}, b.label, h('small', {}, `${b.repeat} · next due ${b.nextDue || '—'}${MANDATORY_KINDS.includes(b.kind) ? ' · mandatory' : ''}`)),
+      h('span', {}, b.label, h('small', {}, `${repeatLabel(b)} · next due ${b.nextDue || '—'}${MANDATORY_KINDS.includes(b.kind) ? ' · mandatory' : ''}`)),
       h('span', { class: 'amt' }, money(b.amount), minusButton(ctx, 'bill', b)))) : h('p', { class: 'small' }, 'No bills yet.')),
     h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editBill(ctx) }, '+ Add bill'))));
 

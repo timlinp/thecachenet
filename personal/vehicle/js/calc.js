@@ -129,14 +129,45 @@ export const laterDue = (bill, date) => [bill.nextDue, date].filter(Boolean).sor
 export function settleBill(bills, billId, forDue, now) {
   const b = bills.find(x => x.id === billId && !x.deleted);
   if (!b) return bills;
-  if (b.repeat !== "monthly" && b.repeat !== "yearly") return remove(bills, billId, now);
+  if (!isRecurring(b)) return remove(bills, billId, now);
   return upsert(bills, { ...b, nextDue: laterDue(b, nextDueAfter(b, forDue)) }, now);
 }
 
+export const REPEATS = ['weekly', '2weeks', 'monthly', 'yearly', 'none', 'custom'];
+export const isRecurring = bill => ['weekly', '2weeks', 'monthly', 'yearly', 'custom'].includes(bill.repeat);
+export function everyOf(bill) {
+  const n = Math.round(Number(bill.every?.n));
+  return { n: Number.isFinite(n) && n >= 1 ? Math.min(52, n) : 1, unit: bill.every?.unit === 'weeks' ? 'weeks' : 'months' };
+}
+
 export function nextDueAfter(bill, paidForDue) {
+  if (bill.repeat === 'weekly') return addDays(paidForDue, 7);
+  if (bill.repeat === '2weeks') return addDays(paidForDue, 14);
   if (bill.repeat === 'monthly') return addMonths(paidForDue, 1);
   if (bill.repeat === 'yearly') return addMonths(paidForDue, 12);
+  if (bill.repeat === 'custom') { const { n, unit } = everyOf(bill); return unit === 'weeks' ? addDays(paidForDue, 7 * n) : addMonths(paidForDue, n); }
   return paidForDue;
+}
+
+/** Weekly share of a bill's cost, for any schedule. */
+export function billWeekly(bill, today) {
+  const amount = Number(bill.amount) || 0;
+  switch (bill.repeat) {
+    case 'weekly': return amount;
+    case '2weeks': return amount / 2;
+    case 'monthly': return amount * 12 / 52;
+    case 'yearly': return amount / 52;
+    case 'custom': { const { n, unit } = everyOf(bill); return unit === 'weeks' ? amount / n : amount * 12 / (n * 52); }
+    default: return amount / weeksUntil(bill.nextDue, today);
+  }
+}
+
+export function repeatLabel(bill) {
+  if (bill.repeat === 'custom') {
+    const { n, unit } = everyOf(bill);
+    return n === 1 ? (unit === 'weeks' ? 'Every week' : 'Every month') : `Every ${n} ${unit}`;
+  }
+  return { weekly: 'Weekly', '2weeks': 'Every 2 weeks', monthly: 'Monthly', yearly: 'Yearly', none: 'One time' }[bill.repeat] || 'One time';
 }
 
 const includeFor = (priority, stored) => (priority === 'mandatory' ? true : typeof stored === 'boolean' ? stored : priority !== 'comfort');
@@ -146,7 +177,7 @@ export function setAside(car, today) {
   for (const b of live(car.bills || [])) {
     const priority = MANDATORY_KINDS.includes(b.kind) ? 'mandatory' : (b.priority || 'needed');
     const amount = Number(b.amount) || 0;
-    const perWeek = b.repeat === 'monthly' ? amount * 12 / 52 : b.repeat === 'yearly' ? amount / 52 : amount / weeksUntil(b.nextDue, today);
+    const perWeek = billWeekly(b, today);
     items.push({ key: 'bill:' + b.id, source: 'bill', ref: b.id, kind: b.kind, label: b.label || b.kind, priority, amount, dueDate: b.nextDue || null,
       perWeek, include: includeFor(priority, b.include), locked: priority === 'mandatory', note: b.nextDue && b.nextDue < today ? 'overdue' : '', anchor: b.nextDue || '' });
   }

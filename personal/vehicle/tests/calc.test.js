@@ -318,3 +318,48 @@ test('budgetOf says whether a payday has been set (so Home can ask instead of sh
   eq(C.budgetOf({}, TODAY).paydaySet, false);
   eq(C.budgetOf({ pay: { every: 'week', start: '2026-12-05' } }, TODAY).paydaySet, true);
 });
+
+// Flexible bill schedules (0.9.0).
+const sched = (repeat, every, extra = {}) => ({ id: 'b-' + repeat, kind: 'other', label: 'X', amount: 100, repeat, nextDue: TODAY, ...(every ? { every } : {}), ...extra });
+
+test('nextDueAfter for every schedule', () => {
+  eq(nextDueAfter(sched('weekly'), TODAY), '2026-12-16');
+  eq(nextDueAfter(sched('2weeks'), TODAY), '2026-12-23');
+  eq(nextDueAfter(sched('custom', { n: 3, unit: 'weeks' }), TODAY), '2026-12-30');
+  eq(nextDueAfter(sched('custom', { n: 2, unit: 'months' }), TODAY), '2027-02-09');
+  eq(nextDueAfter(sched('monthly'), TODAY), '2027-01-09');
+  eq(nextDueAfter(sched('yearly'), TODAY), '2027-12-09');
+});
+
+test('billWeekly for every schedule', () => {
+  eq(C.billWeekly(sched('weekly'), TODAY), 100);
+  eq(C.billWeekly(sched('2weeks'), TODAY), 50);
+  eq(C.billWeekly(sched('custom', { n: 4, unit: 'weeks' }), TODAY), 25);
+  near(C.billWeekly(sched('custom', { n: 2, unit: 'months' }), TODAY), 100 * 12 / 104);
+  near(C.billWeekly(sched('monthly'), TODAY), 100 * 12 / 52);
+  near(C.billWeekly(sched('yearly'), TODAY), 100 / 52);
+  eq(C.billWeekly(sched('none', null, { nextDue: '2027-01-06' }), TODAY), 25);
+});
+
+test('settleBill rolls weekly, 2-week and custom bills forward instead of deleting them', () => {
+  for (const [b, next] of [[sched('weekly'), '2026-12-16'], [sched('2weeks'), '2026-12-23'], [sched('custom', { n: 2, unit: 'months' }), '2027-02-09']]) {
+    const after = settleBill([b], b.id, TODAY, NOW);
+    eq(after.filter(x => !x.deleted).map(x => x.nextDue), [next], b.repeat);
+  }
+  eq(settleBill([sched('none')], 'b-none', TODAY, NOW).filter(x => !x.deleted).length, 0, 'one-time bills are cleared');
+});
+
+test('custom with a bad n is treated as every 1 (or capped at 52)', () => {
+  eq(C.everyOf({ repeat: 'custom', every: { n: 0 } }), { n: 1, unit: 'months' });
+  eq(C.everyOf({ repeat: 'custom', every: { n: 99, unit: 'weeks' } }), { n: 52, unit: 'weeks' });
+  eq(C.everyOf({ repeat: 'custom' }), { n: 1, unit: 'months' });
+  ok(Number.isFinite(C.billWeekly(sched('custom', { n: 0, unit: 'weeks' }), TODAY)), 'finite');
+});
+
+test('repeatLabel reads naturally', () => {
+  eq(['weekly', '2weeks', 'monthly', 'yearly', 'none'].map(r => C.repeatLabel(sched(r))), ['Weekly', 'Every 2 weeks', 'Monthly', 'Yearly', 'One time']);
+  eq(C.repeatLabel(sched('custom', { n: 3, unit: 'weeks' })), 'Every 3 weeks');
+  eq(C.repeatLabel(sched('custom', { n: 2, unit: 'months' })), 'Every 2 months');
+  eq(C.repeatLabel(sched('custom', { n: 1, unit: 'months' })), 'Every month');
+  eq(C.REPEATS, ['weekly', '2weeks', 'monthly', 'yearly', 'none', 'custom']);
+});
