@@ -269,3 +269,47 @@ test('saving entries are not spending', () => {
   eq(w.avgActual, 40); eq(w.bars.reduce((s, b) => s + b.amount, 0), 40);
   ok(!C.paid(c).some(e => e.kind === 'saving'), 'paid() leaves out set-aside money');
 });
+
+// Savings jars (0.8.0).
+const saving = (c, date, alloc) => add(c, 'saving', { date, amount: Object.values(alloc).reduce((s, v) => s + v, 0), alloc });
+const WEEKLY = { every: 'week', start: TODAY, method: 'jars' }, BIWEEKLY = { ...WEEKLY, every: '2weeks' };
+
+test('jar balance = allocations minus payments after the first allocation, never below 0', () => {
+  const c = brakePads(bare()); const s = c.services.find(x => x.item === 'Brake pads'), key = 'service:' + s.id;
+  add(c, 'maintenance', { date: '2026-09-01', item: 'Brake pads', serviceId: s.id, amount: 200 });
+  saving(c, '2026-10-01', { [key]: 100 }); saving(c, '2026-11-01', { [key]: 50 });
+  add(c, 'maintenance', { date: '2026-11-15', item: 'Brake pads', serviceId: s.id, amount: 120 });
+  near(C.jarBalances(c, setAside(c, TODAY))[key], 30);
+  add(c, 'maintenance', { date: '2026-12-01', item: 'Brake pads', serviceId: s.id, amount: 500 });
+  eq(C.jarBalances(c, setAside(c, TODAY))[key], 0);
+});
+
+test('jarPlan spreads what is still needed over paychecks until due', () => {
+  const c = bare(); c.services = [];
+  c.bills.push(bill('registration', 260, 'yearly', '2027-02-17'));
+  saving(c, '2026-12-01', { 'bill:registration2027-02-17': 60 });
+  const p = C.jarPlan(c, TODAY, WEEKLY).items[0];
+  eq([p.need, p.balance, p.covered], [200, 60, false]); near(p.perPaycheck, 20);
+  near(C.jarPlan(c, TODAY, BIWEEKLY).items[0].perPaycheck, 40);
+  near(C.jarPlan(c, TODAY, WEEKLY).suggested, 20);
+});
+
+test('jarPlan uses the cycle when there is no due date', () => {
+  const c = brakePads(bare()); c.services = c.services.filter(s => s.item === 'Brake pads');
+  near(C.jarPlan(c, TODAY, WEEKLY).items[0].perPaycheck, 250 / 52);
+  near(C.jarPlan(c, TODAY, BIWEEKLY).items[0].perPaycheck, 250 / 26);
+});
+
+test('allocate fills by priority and due date, caps at need, and puts any surplus in buffer', () => {
+  const plan = { items: [
+    { key: 'a', priority: 'safety', dueDate: '2027-01-01', need: 100, perPaycheck: 10 },
+    { key: 'm', priority: 'mandatory', dueDate: '2027-03-01', need: 50, perPaycheck: 5 },
+    { key: 'c', priority: 'comfort', dueDate: null, need: 20, perPaycheck: 2 },
+  ] };
+  eq(C.allocate(0, plan), {});
+  eq(C.allocate(3, plan), { m: 3 });
+  eq(C.allocate(20, plan), { m: 8, a: 10, c: 2 });
+  eq(C.allocate(1000, plan), { m: 50, a: 100, c: 20, buffer: 830 });
+  const odd = C.allocate(10.01, plan);
+  near(Object.values(odd).reduce((s, v) => s + v, 0), 10.01, 0.001);
+});

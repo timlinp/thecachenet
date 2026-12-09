@@ -232,3 +232,52 @@ export function nextPayday(pay, today) {
   const step = 7 * paycheckWeeks(pay);
   return addDays(pay.start, Math.ceil(daysBetween(pay.start, today) / step) * step);
 }
+
+// Savings jars. Each 'saving' entry records an amount and how it was split: alloc { itemKey: $ }.
+// A jar holds what was put in, minus what was paid for that item since the jar started. Derived,
+// never stored, so deleting a deposit or a payment simply changes the balance.
+const paymentsFor = (car, i) => live(car.entries).filter(e => e.kind !== 'saving' && e.date &&
+  (i.source === 'service' ? e.serviceId === i.ref : i.source === 'bill' ? e.billId === i.ref : false));
+
+export function jarBalances(car, items) {
+  const savings = live(car.entries).filter(e => e.kind === 'saving' && e.alloc && e.date);
+  const out = {};
+  for (const i of items) {
+    const mine = savings.filter(e => Number(e.alloc[i.key]) > 0);
+    if (!mine.length) { out[i.key] = 0; continue; }
+    const first = mine.map(e => e.date).sort()[0];
+    const added = mine.reduce((s, e) => s + Number(e.alloc[i.key]), 0);
+    const spent = paymentsFor(car, i).filter(p => p.date >= first).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    out[i.key] = Math.max(0, added - spent);
+  }
+  return out;
+}
+
+// What each included item still needs, spread over the paychecks left until it's due (or over
+// its cycle when there's no due date). suggested = the total for this paycheck.
+export function jarPlan(car, today, budget) {
+  const n = paycheckWeeks(budget);
+  const included = setAside(car, today).filter(i => i.include);
+  const bal = jarBalances(car, included);
+  const items = included.map(i => {
+    const balance = bal[i.key] || 0, need = Math.max(0, i.amount - balance);
+    const weeks = i.cycle || (i.source === 'deferred' ? 12 : FALLBACK_CYCLE_WEEKS);
+    const left = i.dueDate ? Math.max(1, Math.ceil(daysBetween(today, i.dueDate) / (7 * n))) : Math.max(1, weeks / n);
+    return { key: i.key, label: i.label, priority: i.priority, dueDate: i.dueDate, amount: i.amount, need, balance, perPaycheck: need / left, covered: i.amount > 0 && balance >= i.amount };
+  });
+  return { items, suggested: items.reduce((s, i) => s + i.perPaycheck, 0) };
+}
+
+// Split a deposit: mandatory, safety, needed, comfort, earliest due first; first up to each item's
+// share for this paycheck, then up to what it still needs; anything left goes to 'buffer'. Cents.
+export function allocate(amount, plan) {
+  let left = Math.round((Number(amount) || 0) * 100);
+  if (left <= 0) return {};
+  const order = plan.items.slice().sort((a, b) => rank(a.priority) - rank(b.priority) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+  const got = {};
+  const give = (key, cap) => { const c = Math.min(left, Math.max(0, cap)); if (c > 0) { got[key] = (got[key] || 0) + c; left -= c; } };
+  for (const i of order) give(i.key, Math.round(i.perPaycheck * 100));
+  for (const i of order) give(i.key, Math.round(i.need * 100) - (got[i.key] || 0));
+  if (left > 0) got.buffer = left;
+  return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v / 100]));
+}
