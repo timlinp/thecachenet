@@ -98,7 +98,7 @@ const footer = () => h('footer', { class: 'app-foot' },
   h('a', { href: 'https://thecache.net/' }, 'thecache.net'), ' · ',
   h('a', { href: 'https://ko-fi.com/thecachenet', rel: 'noopener' }, 'Support the developer (optional)'), ' · ',
   h('a', { href: '#about', onclick: e => { e.preventDefault(); go('about'); } }, 'About this app'),
-  h('div', { class: 'small ver' }, `Version ${APP_VERSION} · updated ${APP_DATE}`),
+  h('div', { class: 'small ver' }, `Web alpha ${APP_VERSION} · updated ${APP_DATE}`),
   h('div', { class: 'small' }, 'No GPS · no accounts · no tracking. Your data stays on this device.'));
 
 function firstRun(root) {

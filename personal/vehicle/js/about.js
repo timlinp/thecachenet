@@ -40,7 +40,7 @@ const reflow = s => s.split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ')).joi
 export function renderAbout(main) {
   main.append(h('section', { class: 'box' }, h('h2', {}, 'About this app'),
     h('p', {}, 'Vehicle Cost Tracker by ', h('a', { href: 'https://thecache.net/' }, 'thecache.net'), '. Free to use.'),
-    h('p', {}, `Version ${APP_VERSION}, updated ${APP_DATE}.`),
+    h('p', {}, `Web alpha ${APP_VERSION}, updated ${APP_DATE}.`),
     h('p', { class: 'small' }, 'No GPS, no accounts, no ads, no tracking. Your data stays on this device unless you send it yourself.')));
   main.append(h('section', { class: 'box' }, h('h2', {}, 'What’s new'),
     ...CHANGELOG.map((v, i) => h('details', { class: 'release', open: i === 0 },

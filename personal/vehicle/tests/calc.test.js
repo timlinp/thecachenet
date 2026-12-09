@@ -470,3 +470,9 @@ test('a partly paid bill warns for what is still due', () => {
   c.entries.push(newEntry('carpayment', { date: TODAY, amount: 300, billId: 'L', forDue: '2026-12-10', partial: true }, 'Pat', NOW));
   eq(C.paydayWarnings(c, TODAY, C.budgetOf(FRI, TODAY)).map(x => x.amount), [50]);
 });
+
+test('a bill already fully paid by edited payments still settles on the next payment', () => {
+  const c = loanCar(); c.entries.push({ ...payment(350), partial: true }); // a partial later edited up to the full amount
+  const r = C.applyBillPayment(c, LOAN, '2026-12-15', payment(0), NOW);
+  eq(r.car.bills[0].nextDue, '2027-01-15');
+});

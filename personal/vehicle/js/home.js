@@ -56,9 +56,10 @@ export function renderHome(main, ctx) {
   const { state } = ctx, car = state.car, today = ctx.today();
   const s = summary(car, today);
   const budget = budgetOf(state.device, today), dismissed = state.device.dismissed || {};
-  const warns = paydayWarnings(car, today, budget, budget.method === 'jars' ? jarPlan(car, today, budget) : null).filter(w => dismissed[w.key] === undefined);
-  // A bill with a before-payday warning doesn't also get the plain "due" alert.
-  const al = alerts(car, today, dismissed).filter(a => !warns.some(w => a.key === 'bill:' + w.billId));
+  const allWarns = paydayWarnings(car, today, budget, budget.method === 'jars' ? jarPlan(car, today, budget) : null);
+  const warns = allWarns.filter(w => dismissed[w.key] === undefined);
+  // A bill with a before-payday warning (shown or dismissed) doesn't also get the plain "due" alert.
+  const al = alerts(car, today, dismissed).filter(a => !allWarns.some(w => a.key === 'bill:' + w.billId));
 
   if (warns.length) main.append(h('div', { class: 'alerts', role: 'status' }, warns.map(w =>
     h('div', { class: 'alert p-mandatory' }, h('span', { class: 'bang', 'aria-hidden': 'true' }, '!'),

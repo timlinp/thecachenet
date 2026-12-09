@@ -2,6 +2,17 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.9.0', date: '2026-12-09',
+    changes: [
+      'Car payments: Service → + Add car payment. Only the payment, how often and the next due date are needed. Don’t know the payment? “Work it out” estimates it from price, down payment, APR and length.',
+      'Bills can now repeat weekly, every 2 weeks, or on a custom schedule (every few weeks or months), not just monthly or yearly.',
+      'Pay what you actually paid: paying less keeps “$X still due” on Home until it’s covered; paying more is noted.',
+      'Before-payday warning: Home tells you when a car payment or other required bill is due before your next payday (in jar mode, only when the jar is short).',
+      'Tips to call your lender or insurer at the right moment. Turn them off in ⚙ Pay & saving.',
+      'Labelled “Web alpha” while the app is being built.',
+    ],
+  },
+  {
     version: '0.8.1', date: '2026-12-09',
     changes: ['Until you set a payday, Home asks you to set one instead of showing “next payday: today” every day.'],
   },

@@ -152,7 +152,7 @@ export function applyBillPayment(car, billId, forDue, entry, now) {
   const e = { ...entry };
   if (partial) e.partial = true; else delete e.partial;
   let out = { ...car, entries: upsert(car.entries || [], e, now) };
-  if (b && !partial && before < due) out = { ...out, bills: settleBill(out.bills, billId, forDue, now) };
+  if (b && !partial && b.nextDue === forDue) out ={ ...out, bills: settleBill(out.bills, billId, forDue, now) };
   return { car: out, extra: b ? Math.max(0, after - Math.max(due, before)) / 100 : 0, stillDue: partial ? (due - after) / 100 : 0 };
 }
 
