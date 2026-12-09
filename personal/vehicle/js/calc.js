@@ -453,3 +453,116 @@ export function weeklyBreakdown(car, today) {
   out.perMile = mpw ? out.total / mpw : null;
   return out;
 }
+
+// ---- Projection: the next N years, or until the car reaches a mileage ----
+// Walks forward a week at a time, counting each real event: gas for the miles driven, each bill
+// on its schedule (car payments stop when the loan ends), each service whenever it comes due.
+// Low/high come from the person's own records: gas prices paid, how much driving varies, and how
+// repair bills compared with estimates. Fixed bills carry no range.
+const HIGH_MILEAGE = 150000;
+export function project(car, today, { years = 5, toMiles = null } = {}) {
+  const mpw = milesPerWeek(car) || 0, fs = fuelStats(car);
+  const fills = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.gallons) > 0 && Number(e.amount) > 0 && e.date && e.date <= today);
+  const yearFills = fills.filter(e => daysBetween(e.date, today) <= 365), useFills = yearFills.length ? yearFills : fills;
+  const gal = useFills.reduce((s, e) => s + Number(e.gallons), 0);
+  const avgPrice = gal > 0 ? useFills.reduce((s, e) => s + Number(e.amount), 0) / gal : null;
+  const noFuelYet = fills.length === 0;
+  const gasPerWeek = noFuelYet ? 0 : fs.mpg && mpw && avgPrice ? mpw / fs.mpg * avgPrice : weekly(car, today).fuelAvg;
+  const latest = latestReading(car);
+  let odo = latest ? latest.odo : 0;
+  const end = toMiles ? null : addMonths(today, 12 * years);
+
+  // Bills: each on its own schedule; a car payment stops after the payments left on the loan.
+  const bills = live(car.bills || []).filter(b => b.nextDue).map(b => {
+    const lt = b.kind === 'carpayment' ? loanTotals(b, car) : null;
+    return { b, due: b.nextDue < today ? today : b.nextDue, left: lt ? lt.leftCount : Infinity, lastPaid: null };
+  });
+  // Services: from when each was last done (or from now if never), every time it comes due.
+  const services = live(car.services || []).filter(s => s.include !== false && (Number(s.everyMiles) > 0 || Number(s.everyMonths) > 0)).map(s => {
+    const st = serviceStatus(car, s, today);
+    return { s, est: serviceEstimate(car, s, st), lastOdo: st?.lastOdo ?? odo, lastDate: st?.lastDate ?? today };
+  });
+  const deferred = live(car.entries).filter(e => e.kind === 'deferred' && e.status !== 'done' && Number(e.estimate) > 0)
+    .map(e => ({ when: !e.targetDate || e.targetDate < today ? (e.targetDate ? today : addDays(today, 84)) : e.targetDate, amount: Number(e.estimate) }));
+
+  const byYear = new Map(), tot = { gas: 0, bills: 0, upkeep: 0, upkeepHigh: 0 };
+  let d = today, endDate = today, weeks = 0;
+  const stop = () => (toMiles ? odo >= toMiles || !mpw : d >= end) || weeks > 52 * 40;
+  while (!stop()) {
+    const next = addDays(d, 7);
+    let frac = 1;
+    if (toMiles) frac = Math.min(1, (toMiles - odo) / mpw);
+    else if (next > end) frac = daysBetween(d, end) / 7;
+    const odoEnd = odo + mpw * frac, until = frac < 1 ? addDays(d, Math.max(1, Math.round(7 * frac))) : next;
+    const yk = addDays(d, 3).slice(0, 4), y = byYear.get(yk) || { year: Number(yk), miles: 0, gas: 0, bills: 0, upkeep: 0, total: 0 };
+    y.miles += mpw * frac; y.gas += gasPerWeek * frac;
+    for (const x of bills) {
+      let guard = 0;
+      while (x.due && x.due < until && x.left > 0 && guard++ < 8) {
+        y.bills += Number(x.b.amount) || 0; x.left--; x.lastPaid = x.due;
+        x.due = isRecurring(x.b) ? nextDueAfter(x.b, x.due) : null;
+      }
+    }
+    let wkUpkeep = 0;
+    for (const x of services) {
+      const miles = Number(x.s.everyMiles) || 0, months = Number(x.s.everyMonths) || 0;
+      const byMiles = miles && mpw && odoEnd >= x.lastOdo + miles, timeDue = months ? addMonths(x.lastDate, months) : null;
+      const byTime = timeDue && timeDue < until;
+      if (!byMiles && !byTime) continue;
+      wkUpkeep += x.est;
+      if (byMiles && (!byTime || x.lastOdo + miles <= odo + mpw * Math.max(0, daysBetween(d, timeDue)) / 7)) { x.lastOdo += miles; x.lastDate = d; }
+      else { x.lastDate = timeDue; x.lastOdo = odo + mpw * Math.max(0, daysBetween(d, timeDue)) / 7; }
+    }
+    for (const x of deferred) if (x.when >= d && x.when < until) wkUpkeep += x.amount;
+    y.upkeep += wkUpkeep;
+    if (odo > HIGH_MILEAGE) tot.upkeepHigh += wkUpkeep;
+    byYear.set(yk, y);
+    odo = odoEnd; endDate = until; d = next; weeks++;
+  }
+  const yearsOut = [...byYear.values()].map(y => {
+    y.total = y.gas + y.bills + y.upkeep; tot.gas += y.gas; tot.bills += y.bills; tot.upkeep += y.upkeep; return y;
+  });
+  const mid = tot.gas + tot.bills + tot.upkeep;
+
+  // Range drivers from the person's own records.
+  const prices = yearFills.map(e => Number(e.amount) / Number(e.gallons));
+  const latestPrice = fs.pricePerGal || avgPrice || 0;
+  const gasLoHi = prices.length >= 8 ? [Math.min(...prices), Math.max(...prices)] : [latestPrice * 0.9, latestPrice * 1.1];
+  const gasRatio = avgPrice ? gasLoHi.map(p => p / avgPrice) : [1, 1];
+  const milesLoHi = mileRange(car, mpw), milesRatio = mpw ? milesLoHi.map(m => m / mpw) : [1, 1];
+  const ratios = live(car.entries).filter(e => e.kind === 'maintenance' && e.serviceId && Number(e.amount) > 0).map(e => {
+    const s = (car.services || []).find(x => x.id === e.serviceId);
+    const est = s ? Number(s.estimate) || typicalCost(s.item, powertrainOf(car)) : 0;
+    return est > 0 ? Number(e.amount) / est : null;
+  }).filter(r => r != null);
+  const repairRatio = ratios.length >= 3 ? [Math.min(...ratios), Math.max(...ratios)] : [0.8, 1.2];
+  const low = tot.bills + tot.gas * gasRatio[0] * milesRatio[0] + tot.upkeep * repairRatio[0] * milesRatio[0];
+  const high = tot.bills + tot.gas * gasRatio[1] * milesRatio[1] + (tot.upkeep + tot.upkeepHigh * 0.5) * repairRatio[1] * milesRatio[1];
+
+  // When the loan ends, and what the car costs a week after that.
+  const loanBill = bills.find(x => x.b.kind === 'carpayment' && x.b.loan?.termMonths);
+  const lt = loanBill ? loanTotals(loanBill.b, car) : null;
+  const afterItems = setAside(car, today).filter(i => i.include && i.kind !== 'carpayment');
+  const payoff = lt && lt.lastDate ? { date: lt.lastDate, weeklyAfter: gasPerWeek + afterItems.reduce((s, i) => s + i.perWeek, 0) } : null;
+
+  return { mid, low: Math.min(low, mid), high: Math.max(high, mid), endDate, endMiles: odo, years: yearsOut, payoff,
+    loanLengthMissing: bills.some(x => x.b.kind === 'carpayment' && !x.b.loan?.termMonths), noFuelYet,
+    drivers: { gas: gasLoHi, miles: milesLoHi, repairs: repairRatio } };
+}
+
+// Lowest and highest 4-week average of miles per week over the last 26 weeks of readings.
+function mileRange(car, mpw) {
+  const r = readings(car);
+  if (!mpw || r.length < 2) return [mpw * 0.9, mpw * 1.1];
+  const newest = r.at(-1).date, from = addDays(newest, -182), inWin = r.filter(x => x.date >= from);
+  if (inWin.length < 2 || daysBetween(inWin[0].date, newest) < 56) return [mpw * 0.9, mpw * 1.1];
+  const odoAt = d => { // straight line between the readings either side of the date
+    let a = inWin[0], b = inWin.at(-1);
+    for (const x of inWin) { if (x.date <= d) a = x; if (x.date >= d) { b = x; break; } }
+    const span = daysBetween(a.date, b.date);
+    return span > 0 ? a.odo + (b.odo - a.odo) * daysBetween(a.date, d) / span : a.odo;
+  };
+  const rates = [];
+  for (let e = newest; daysBetween(inWin[0].date, e) >= 28; e = addDays(e, -28)) rates.push((odoAt(e) - odoAt(addDays(e, -28))) / 4);
+  return rates.length ? [Math.min(...rates), Math.max(...rates)] : [mpw * 0.9, mpw * 1.1];
+}
