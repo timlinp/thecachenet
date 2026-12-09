@@ -22,7 +22,7 @@ Simulated reviews (a 246,000 mi car, a new car, and a 2025 CR-V driven a year wi
    - the 5-year and life-span projections
 2. **The 5-year projection:** a total with a low–high range and a year-by-year line.
 3. **The life-span projection:** the total and cost per mile at a low and a high life (default 200,000 and 250,000 mi, which the owner can change).
-4. **The loan:** the 60-month total (payments, interest when known, all-in with the down payment), the date payments end, and the weekly cost after that the date payments end, and the weekly cost after that ("from Jan 2030: about $105 a week").
+4. **The loan:** the 60-month total (payments, interest when known, all-in with the down payment), the date payments end, and the weekly cost after that ("from Jan 2030: about $105 a week").
 5. **Fix the review findings:**
    - Avg actual weekly is skewed by the 8-week window.
    - Fuel (avg) follows when gas was bought, not how far the car was driven.
