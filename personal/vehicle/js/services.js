@@ -4,7 +4,7 @@ import { serviceStatus, MANDATORY_KINDS } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 import { KIND_LABEL } from './forms.js';
-import { notOnSchedule, addRecommended } from './schedules.js';
+import { notOnSchedule, addItem } from './schedules.js';
 
 // Remove a service or bill from the car (past entries stay in history). Used here and on Home.
 export function removeItem(ctx, source, x) {
@@ -117,7 +117,7 @@ export function renderServices(main, ctx) {
       h('div', { class: 'list' }, recs.filter(r => r.priority === p).map(r => h('div', { class: 'entry' },
         h('span', {}, r.item, h('small', {}, `every ${[r.everyMiles ? r.everyMiles.toLocaleString() + ' mi' : '', r.everyMonths ? r.everyMonths + ' mo' : ''].filter(Boolean).join(' / ')}`), h('small', {}, r.why)),
         h('span', { class: 'amt' }, h('button', { class: 'ghost mini pm', 'aria-label': `Add ${r.item} to the schedule`, onclick: () => {
-          ctx.commit(addRecommended(structuredClone(car), r, ctx.now())); toast(`${r.item} added. Use “Log last” to say when it was last done.`);
+          ctx.commit(addItem(structuredClone(car), r, { today: ctx.today(), now: ctx.now(), by: ctx.state.device.nickname || 'Me' })); toast(`${r.item} added. Use “Log last” to say when it was last done.`);
         } }, '+'))))))) : h('p', { class: 'small' }, 'Every recommended item is on this car’s schedule.')));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Bills'),
