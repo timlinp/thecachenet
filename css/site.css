@@ -127,7 +127,6 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
 tbody tr:last-child td{border-bottom:0}
 th{color:var(--dim);font:12px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--bg2)}
 .bar-w{height:10px;border-radius:5px;background:var(--line)}
-#weekly .bar{height:10px;background:linear-gradient(90deg,var(--amber),#ff8a3d);border-radius:5px;margin:4px 0 10px}
 details{margin:18px 0}
 summary{cursor:pointer;color:var(--cyan);font-size:15px}
 .demos{display:grid;gap:28px;margin-top:26px}

@@ -27,71 +27,13 @@
 <section id="apps" style="padding-top:32px"><div class="wrap">
   <div class="app-head">
     <article class="proj">
-      <div class="head"><span class="num">[01]</span><span class="tag concept">Concept</span></div>
+      <div class="head"><span class="num">[01]</span><span class="tag proto">Prototype</span></div>
       <p class="kind">Personal budgeting</p>
       <h3>Vehicle Cost Tracker</h3>
-      <p>A privacy-first way to understand what a vehicle really costs to operate, without GPS tracking or mandatory cloud accounts.</p>
-      <div class="actions"><a class="btn" href="#vehicle">Try the app</a><a href="#vehiclejournal">Journal</a></div>
+      <p>A privacy-first way to see what a vehicle really costs and what to set aside each week, including bills and repairs coming up. No GPS, no accounts, data stays on your device as plain JSON files.</p>
+      <div class="actions"><a class="btn" href="vehicle/">Try the app</a><a href="#vehiclejournal">Journal</a></div>
     </article>
     <div class="soon"><b>More personal apps</b>New tools land here as they reach the prototype stage.</div>
-  </div>
-  <div class="demos">
-<div id="vehicle" class="demo">
-        <div class="bar"><b>Vehicle Cost Tracker</b><span>browser prototype · local only</span></div>
-        <div class="body">
-          <p class="notice">This preview stores entries in this browser only, where supported. No GPS, accounts, analytics or cloud sync. Browser storage is not encrypted; use fictional data for now.</p>
-          <div class="fields">
-            <label>Vehicle name<input id="vname" placeholder="Daily driver"></label>
-            <label>Make/model (optional)<input id="model"></label>
-          </div>
-          <button id="addv">Add vehicle</button>
-          <div class="fields">
-            <label>Active vehicle<select id="vehicles"></select></label>
-            <label>Shared vehicle<select id="shared"><option value="no">No</option><option value="yes">Yes</option></select></label>
-          </div>
-          <div class="stats">
-            <div class="stat">Recorded spend<strong id="spend">$0.00</strong></div>
-            <div class="stat">Fuel economy<strong id="mpg">—</strong></div>
-            <div class="stat">Approx. annual spend<strong id="annual">—</strong></div>
-          </div>
-          <p id="gap" class="small"></p>
-          <h3>Log an expense</h3>
-          <div class="fields">
-            <label>Type<select id="kind"><option>Fuel</option><option>Insurance</option><option>Maintenance</option><option>Registration</option><option>Inspection</option><option>Subscription</option><option>Other</option><option>Deferred repair</option></select></label>
-            <label>Date<input id="date" type="date"></label>
-            <label>Amount paid / deferred ($)<input id="amount" type="number" min="0" step=".01"></label>
-            <label>Driver<select id="driver"><option>Unassigned</option><option>Driver 1</option><option>Driver 2</option><option>Other</option></select></label>
-          </div>
-          <div class="fields" id="fuelFields">
-            <label>Gallons<input id="gallons" type="number" min="0" step=".001"></label>
-            <label>Miles since last full fill<input id="miles" type="number" min="0" step=".1"></label>
-            <label>Odometer (optional)<input id="odo" type="number" min="0"></label>
-          </div>
-          <div class="fields" id="insuranceFields" hidden>
-            <label>Vehicles covered by policy<input id="split" type="number" min="1" step="1" value="1"></label>
-          </div>
-          <label>Notes / repair details<input id="notes" placeholder="Optional"></label>
-          <div class="row" style="margin-top:12px"><button id="addexpense">Save entry</button><span id="vmsg" role="status" class="small"></span></div>
-          <h3>Maintenance reminders</h3>
-          <div class="fields">
-            <label>Oil interval (miles)<input id="oilMiles" type="number" min="0" value="5000"></label>
-            <label>Last oil change odometer<input id="oilLast" type="number" min="0"></label>
-            <label>Last oil change date<input id="oilDate" type="date"></label>
-            <label>Oil interval (months)<input id="oilMonths" type="number" min="0" value="6"></label>
-            <label>Registration due<input id="reg" type="date"></label>
-            <label>Inspection due<input id="inspect" type="date"></label>
-          </div>
-          <button id="saverem">Save reminder settings</button>
-          <p id="remstatus" class="small" style="margin-top:10px"></p>
-          <h3>Weekly recorded spending</h3>
-          <div id="weekly"></div>
-          <h3>Expense history</h3>
-          <div class="tablewrap"><table><thead><tr><th>Date</th><th>Type</th><th>Driver</th><th>Amount</th><th>Notes</th><th></th></tr></thead><tbody id="expenses"></tbody></table></div>
-          <p id="deferred" style="margin-top:12px"></p>
-          <details><summary>Planned features and privacy controls</summary><p>Future: owner authorization, optional VIN/tag attestation, consent-gated driver totals, child mode, password-protected profiles, itemized maintenance, local QR sharing, notifications only by opt-in, encrypted backup, loan/lease reconciliation and prospective vehicle calculators. These are not implemented in this preview.</p></details>
-          <div class="row"><button id="exportv">Export local data</button><button class="secondary" id="clearv">Clear all vehicle data</button></div>
-        </div>
-      </div>
   </div>
 </div></section>
 <section id="journals"><div class="wrap">
@@ -102,7 +44,7 @@
         <h3>Vehicle Cost Tracker journal</h3>
         <div class="entry"><time>November 2026 / Origins</time><p>The idea started with a budgeting question: what does it actually cost to keep a vehicle on the road, and when does replacing it make more sense?</p></div>
         <div class="entry"><time>November 2026 / Prototype</time><p>Begin with manually logged fuel, insurance, maintenance and reminders. Privacy is a design requirement: no location tracking, no mandatory accounts, and no background monitoring.</p></div>
-        <div class="entry"><time>Next / Planned</time><p>Validate the browser workflow, add missing features and test on mobile. Android and iOS packaging, security review and store submission are separate future milestones.</p></div>
+        <div class="entry"><time>December 2026 / App design</time><p>Rebuilt as a full app: per-car JSON files you can see and open, weekly set-aside budgeting with Mandatory, Safety, Needed and Comfort priorities, a service schedule by miles, QR codes to link a shared car, and records you can email between phones. Android is next.</p></div>
       </article>
   </div>
 </div></section>
@@ -110,6 +52,5 @@
 <footer>
   <div class="wrap"><span>TheCache.net · domain registered 2003 · independent development portfolio</span><span><a href="mailto:Nullzero@thecache.net">Nullzero@thecache.net</a> · <a href="https://ko-fi.com/thecachenet" rel="noopener">Support on Ko-fi</a></span></div>
 </footer>
-<script src="../js/vehicle.js"></script>
 </body>
 </html>
