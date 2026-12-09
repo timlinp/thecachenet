@@ -494,7 +494,11 @@ export function project(car, today, { years = 5, toMiles = null } = {}) {
     if (toMiles) frac = Math.min(1, (toMiles - odo) / mpw);
     else if (next > end) frac = daysBetween(d, end) / 7;
     const odoEnd = odo + mpw * frac, until = frac < 1 ? addDays(d, Math.max(1, Math.round(7 * frac))) : next;
-    const yk = addDays(d, 3).slice(0, 4), y = byYear.get(yk) || { year: Number(yk), miles: 0, gas: 0, bills: 0, upkeep: 0, total: 0 };
+    // Each row is a 12-month stretch from today (so a projection started in December doesn't show
+    // a 3-week first year); it's labelled by the date the stretch ends.
+    let k = 0; while (addMonths(today, 12 * (k + 1)) <= addDays(d, 3)) k++;
+    const yk = String(k), until0 = addMonths(today, 12 * (k + 1));
+    const y = byYear.get(yk) || { year: Number(until0.slice(0, 4)), until: until0, miles: 0, gas: 0, bills: 0, upkeep: 0, total: 0 };
     y.miles += mpw * frac; y.gas += gasPerWeek * frac;
     for (const x of bills) {
       let guard = 0;
@@ -547,7 +551,13 @@ export function project(car, today, { years = 5, toMiles = null } = {}) {
 
   return { mid, low: Math.min(low, mid), high: Math.max(high, mid), endDate, endMiles: odo, years: yearsOut, payoff,
     loanLengthMissing: bills.some(x => x.b.kind === 'carpayment' && !x.b.loan?.termMonths), noFuelYet,
-    drivers: { gas: gasLoHi, miles: milesLoHi, repairs: repairRatio } };
+    drivers: { gas: gasLoHi, miles: milesLoHi, repairs: repairRatio },
+    // Dollars each driver can move the total, low end to high end.
+    spread: {
+      gas: tot.gas * (gasRatio[1] - gasRatio[0]),
+      miles: (tot.gas + tot.upkeep) * (milesRatio[1] - milesRatio[0]),
+      repairs: tot.upkeep * (repairRatio[1] - repairRatio[0]) + tot.upkeepHigh * 0.5 * repairRatio[1],
+    } };
 }
 
 // Lowest and highest 4-week average of miles per week over the last 26 weeks of readings.

@@ -5,6 +5,7 @@ import { openBudgetSettings } from './budget.js';
 import { PRIORITIES, newEntry } from './model.js';
 import { h, money, field, openSheet, closeSheet, toast } from './ui.js';
 import { minusButton, openAddItem } from './services.js';
+import { openCostSheet } from './costscreen.js';
 
 // Schedule items and bills can be taken off the car right from Home.
 function removable(ctx, car, i) {
@@ -114,7 +115,8 @@ export function renderHome(main, ctx) {
     h('table', { class: 'proj' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Suggested'), h('th', {}, 'Actual'))),
       h('tbody', {}, proj('Daily', s.daily, s.actualDaily), proj('Monthly', s.monthly, s.actualMonthly), proj('Yearly', s.yearly, s.actualYearly))),
     h('div', { class: 'row-line' }, h('span', {}, 'Fuel economy'), h('span', {}, f.mpg ? f.mpg.toFixed(1) + ' MPG' : '—')),
-    h('div', { class: 'row-line' }, h('span', {}, 'Last price'), h('span', {}, f.pricePerGal ? money(f.pricePerGal) + '/gal' : '—'))));
+    h('div', { class: 'row-line' }, h('span', {}, 'Last price'), h('span', {}, f.pricePerGal ? money(f.pricePerGal) + '/gal' : '—')),
+    h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'ghost', onclick: () => openCostSheet(ctx) }, 'What this car costs →'))));
 
   const max = Math.max(1, ...s.bars.map(b => b.amount));
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Last 8 weeks'),

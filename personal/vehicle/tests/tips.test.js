@@ -29,3 +29,10 @@ test('tips never tell people to earn more or budget better', () => {
   ];
   for (const t of all) for (const w of ['earn', 'income', 'job', 'budget', 'cut back', 'spend less']) ok(!t.toLowerCase().includes(w), `"${t}" contains "${w}"`);
 });
+
+test('cost screen sentences follow the tone rule', async () => {
+  const { COST_TEXT } = await import('../js/costscreen.js');
+  const all = Object.values(COST_TEXT);
+  ok(all.length >= 8, 'has its sentences');
+  for (const t of all) for (const w of ['earn', 'income', 'job', 'budget', 'cut back', 'spend less']) ok(!t.toLowerCase().includes(w), `"${t}" contains "${w}"`);
+});

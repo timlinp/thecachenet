@@ -2,6 +2,15 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.10.0', date: '2026-12-09',
+    changes: [
+      'What this car costs: Home → Projections → “What this car costs →”. Per week, per month and per mile, plus what you’ve actually spent.',
+      'The whole loan: every payment added up, what’s paid and left, the last payment date, and (with the APR) how much is interest.',
+      'The next 5 years and the car’s expected life (200,000–250,000 mi; change it in Car settings), each with a range from your own gas prices, driving and repair bills.',
+      'Steadier weekly numbers: monthly bills count at their weekly share, fuel comes from your miles and MPG, and miles per week uses recent readings only.',
+    ],
+  },
+  {
     version: '0.9.1', date: '2026-12-09',
     changes: ['Recommended oil change is now every 10,000 mi or 12 months, the same as a new car starts with (every 5,000 mi for older cars or hard driving; see the manual).'],
   },

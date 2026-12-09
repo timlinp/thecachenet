@@ -84,3 +84,16 @@ test('range uses the lowest and highest price paid', () => {
   const p = C.project(steady(50000, k => (k % 2 ? 3.3 : 2.8)), T);
   eq(p.drivers.gas.map(x => Math.round(x * 100) / 100), [2.8, 3.3]);
 });
+
+test('each driver says how many dollars it can move the total', () => {
+  const p = C.project(steady(50000, k => (k % 2 ? 3.3 : 2.8)), T);
+  ok(p.spread.gas > 0, 'gas price varies');
+  near(p.spread.miles, 0, 0.01, 'steady driving');
+  ok(p.spread.repairs > 0, 'no repair history: ±20%');
+});
+
+test('a projection started mid-December still shows 5 twelve-month rows', () => {
+  const p = C.project(crv(), '2025-12-09');
+  eq(p.years.map(y => y.until), ['2026-12-09', '2027-12-09', '2028-12-09', '2029-12-09', '2030-12-09']);
+  ok(p.years.every(y => y.miles > 20000), 'every row is a full year of driving');
+});
