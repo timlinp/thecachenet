@@ -29,19 +29,32 @@ export const paid = car => live(car.entries).filter(e => e.kind !== 'deferred' &
 export function weekly(car, today) {
   const end = weekStart(today), start = addDays(end, -56);
   const bars = Array.from({ length: 8 }, (_, i) => ({ week: addDays(start, i * 7), amount: 0 }));
-  let fuel = 0;
+  let fuel = 0, other = 0;
   const entries = paid(car);
+  // Recurring bills count at their weekly share, not in whichever week they happened to be paid.
+  const recurring = live(car.bills || []).filter(isRecurring);
+  const billKinds = new Set(recurring.map(b => b.kind).filter(k => k !== 'other'));
+  const isBillPayment = e => !!e.billId || billKinds.has(e.kind);
   for (const e of entries) {
     if (!e.date || e.date < start || e.date >= end) continue;
     const i = Math.floor(daysBetween(start, e.date) / 7);
     bars[i].amount += Number(e.amount) || 0;
     if (e.kind === 'fuel') fuel += Number(e.amount) || 0;
+    if (!isBillPayment(e)) other += Number(e.amount) || 0;
   }
   const weeksWithData = bars.filter(b => b.amount > 0).length;
-  const total = bars.reduce((s, b) => s + b.amount, 0);
   const div = Math.max(1, weeksWithData);
+  const billShare = recurring.reduce((s, b) => {
+    const cycleDays = 365 / (periodsPerYear(b.repeat, b.every) || 12);
+    const paidRecently = entries.some(e => e.date && e.date <= today && daysBetween(e.date, today) <= 2 * cycleDays &&
+      (e.billId === b.id || (b.kind !== 'other' && e.kind === b.kind)));
+    return s + (paidRecently ? billWeekly(b, today) : 0);
+  }, 0);
+  // Fuel from how far the car goes once MPG is known; until then, what was spent at the pump.
+  const fs = fuelStats(car), mpw = milesPerWeek(car);
+  const fuelAvg = fs.mpg && fs.fullFills >= 3 && mpw && fs.pricePerGal ? mpw / fs.mpg * fs.pricePerGal : fuel / div;
   const first = entries.map(e => e.date).filter(Boolean).sort()[0];
-  return { avgActual: total / div, fuelAvg: fuel / div, weeksWithData, enoughData: !!first && daysBetween(first, today) >= 30, bars };
+  return { avgActual: other / div + billShare, fuelAvg, weeksWithData, enoughData: !!first && daysBetween(first, today) >= 30, bars };
 }
 
 export function fuelStats(car) {
@@ -49,17 +62,17 @@ export function fuelStats(car) {
   // its gallons still count, but it does not start a new span.
   const fills = live(car.entries).filter(e => e.kind === "fuel" && Number(e.gallons) > 0)
     .sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id));
-  let dist = 0, gal = 0, prevFull = null, sinceGal = 0;
+  let dist = 0, gal = 0, prevFull = null, sinceGal = 0, fullFills = 0;
   for (const f of fills) {
     const odo = Number(f.odometer) > 0 ? Number(f.odometer) : null;
     if (prevFull !== null) sinceGal += Number(f.gallons);
     if (!f.full || odo === null || (prevFull !== null && odo <= prevFull)) continue;
     if (prevFull !== null && odo - prevFull <= 2000) { dist += odo - prevFull; gal += sinceGal; }
-    prevFull = odo; sinceGal = 0;
+    prevFull = odo; sinceGal = 0; fullFills++;
   }
   const latest = live(car.entries).filter(e => e.kind === 'fuel' && Number(e.gallons) > 0)
     .sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id)).at(-1);
-  return { mpg: gal > 0 ? dist / gal : null, pricePerGal: latest ? Number(latest.amount) / Number(latest.gallons) : null };
+  return { mpg: gal > 0 ? dist / gal : null, pricePerGal: latest ? Number(latest.amount) / Number(latest.gallons) : null, fullFills };
 }
 
 const readings = car => live(car.entries).filter(e => Number(e.odometer) > 0 && e.date)
@@ -71,9 +84,14 @@ function latestReading(car) {
 }
 export const latestOdometer = car => latestReading(car)?.odo ?? null;
 
+// Miles per day from odometer readings in the last 13 weeks (so an old "last done" reading with a
+// guessed date can't skew it); falls back to all readings when the recent ones aren't enough.
+export const RECENT_DAYS = 91;
 export function milesPerDay(car) {
-  const r = readings(car);
-  if (r.length < 2) return null;
+  const all = readings(car);
+  if (all.length < 2) return null;
+  const newest = all.at(-1).date, recent = all.filter(x => daysBetween(x.date, newest) <= RECENT_DAYS);
+  const r = recent.length >= 2 && daysBetween(recent[0].date, newest) >= 14 ? recent : all;
   const a = r[0], b = r.at(-1), days = daysBetween(a.date, b.date);
   return days >= 14 && b.odo > a.odo ? (b.odo - a.odo) / days : null;
 }

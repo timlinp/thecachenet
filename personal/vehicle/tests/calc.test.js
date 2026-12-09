@@ -476,3 +476,56 @@ test('a bill already fully paid by edited payments still settles on the next pay
   const r = C.applyBillPayment(c, LOAN, '2026-12-15', payment(0), NOW);
   eq(r.car.bills[0].nextDue, '2027-01-15');
 });
+
+// Piece 2: steadier weekly numbers.
+const drive = (c, start, days, every, { perDay = 60, mpg = 30, price = 3, odo0 = 100000 } = {}) => {
+  add(c, 'fuel', { date: start, odometer: odo0, gallons: 10, amount: 30, full: true });
+  for (let d = every; d <= days; d += every) {
+    const gal = perDay * every / mpg;
+    add(c, 'fuel', { date: C.addDays(start, d), odometer: odo0 + perDay * d, gallons: gal, amount: Math.round(gal * price * 100) / 100, full: true });
+  }
+  return c;
+};
+
+test('an old guessed reading does not skew miles per week', () => {
+  const c = drive(bare(), '2026-09-14', 84, 7, { odo0: 230000 });
+  add(c, 'maintenance', { date: '2025-07-01', odometer: 196000, item: 'Timing belt', amount: 0 });
+  near(C.milesPerWeek(c), 420, 1);
+});
+
+test('fuel average comes from miles and mpg, not when gas was bought', () => {
+  const a = weekly(drive(bare(), '2026-09-14', 84, 5), TODAY), b = weekly(drive(bare(), '2026-09-14', 84, 9), TODAY);
+  near(a.fuelAvg, 42, 0.05); near(b.fuelAvg, 42, 0.05);
+});
+
+test('fuel average falls back to spending with fewer than 3 full fills', () => {
+  const c = bare();
+  add(c, 'fuel', { date: '2026-11-02', odometer: 1000, gallons: 10, amount: 30, full: true });
+  add(c, 'fuel', { date: '2026-11-30', odometer: 2600, gallons: 10, amount: 50, full: true });
+  near(weekly(c, TODAY).fuelAvg, 40);
+});
+
+const billCar = () => {
+  const c = bare();
+  c.bills.push({ id: 'P', kind: 'carpayment', label: 'Car payment', amount: 350, repeat: 'monthly', nextDue: '2026-01-01', include: true });
+  c.bills.push({ id: 'I', kind: 'insurance', label: 'Insurance', amount: 150, repeat: 'monthly', nextDue: '2026-01-01', include: true });
+  for (let m = 1; m <= 12; m++) {
+    const d = `2025-${String(m).padStart(2, '0')}-01`;
+    if (m > 1) add(c, 'carpayment', { date: d, amount: 350, billId: 'P', forDue: d });
+    add(c, 'insurance', { date: d, amount: 150 });
+  }
+  for (let i = 0; i < 8; i++) add(c, 'fuel', { date: C.addDays('2025-11-03', i * 7), amount: 40, gallons: 13, full: true });
+  return c;
+};
+const DEC31 = '2025-12-31';
+
+test('avg actual counts monthly bills at their weekly share', () => {
+  near(weekly(billCar(), DEC31).avgActual, 40 + 350 * 12 / 52 + 150 * 12 / 52, 0.05);
+});
+
+test('a bill paid twice still counts once; a never-paid bill counts nothing', () => {
+  const c = billCar();
+  add(c, 'carpayment', { date: '2025-12-02', amount: 350, billId: 'P', forDue: '2025-12-02' });
+  c.bills.push({ id: 'X', kind: 'other', label: 'Parking', amount: 100, repeat: 'monthly', nextDue: '2025-12-20', include: true });
+  near(weekly(c, DEC31).avgActual, 40 + 350 * 12 / 52 + 150 * 12 / 52, 0.05);
+});
