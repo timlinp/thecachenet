@@ -15,8 +15,8 @@ export function throws(fn, msg = 'expected an error') {
   let threw = false; try { fn(); } catch { threw = true; }
   if (!threw) throw new Error(msg);
 }
-export async function run() {
-  let pass = 0; const fails = [];
+export async function run(loadErrors = []) {
+  let pass = 0; const fails = loadErrors.map(e => "LOAD ERROR: " + e);
   for (const t of tests) {
     try { await t.fn(); pass++; } catch (e) { fails.push(`${t.name}: ${e.message}`); }
   }
