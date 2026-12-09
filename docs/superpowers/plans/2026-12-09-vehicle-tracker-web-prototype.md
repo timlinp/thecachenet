@@ -45,12 +45,12 @@
 
 **Interfaces:**
 - Produces: `test(name: string, fn: () => void)`, `eq(actual, expected, msg?)` (deep-equal via JSON), `ok(cond, msg?)`, `throws(fn, msg?)` exported from `tests/harness.js`. `tests.html` imports every `tests/*.test.js` module, then calls `run()`, which writes `"<n> passed, <m> failed"` into `#summary` and lists failures.
-- Produces: a launch config named `vehicle-dev` on port **8766** (8765 is taken).
+- Produces: a launch config named `vehicle-dev` on port **8771** (8765 and 8766 are taken).
 
-- [ ] **Step 1:** Write `tools/serve.ps1`: an `HttpListener` on `http://127.0.0.1:8766/` serving the repo root (the script's parent folder). MIME types: `.html text/html`, `.js text/javascript`, `.css text/css`, `.json application/json`, `.svg image/svg+xml`, `.png image/png`. `/` maps to `index.html`. Reject paths that resolve outside the root.
-- [ ] **Step 2:** Write `.claude/launch.json` with `{"name":"vehicle-dev","runtimeExecutable":"powershell","runtimeArgs":["-NoProfile","-ExecutionPolicy","Bypass","-File","tools/serve.ps1"],"port":8766}`.
+- [ ] **Step 1:** Write `tools/serve.ps1`: an `HttpListener` on `http://127.0.0.1:8771/` serving the repo root (the script's parent folder). MIME types: `.html text/html`, `.js text/javascript`, `.css text/css`, `.json application/json`, `.svg image/svg+xml`, `.png image/png`. `/` maps to `index.html`. Reject paths that resolve outside the root.
+- [ ] **Step 2:** Write `.claude/launch.json` with `{"name":"vehicle-dev","runtimeExecutable":"powershell","runtimeArgs":["-NoProfile","-ExecutionPolicy","Bypass","-File","tools/serve.ps1"],"port":8771}`.
 - [ ] **Step 3:** Write the harness, `tests.html`, and `smoke.test.js` with `test('harness works', () => eq(1+1, 2))` and one deliberately failing test.
-- [ ] **Step 4:** `preview_start {name:"vehicle-dev"}`, navigate to `http://127.0.0.1:8766/personal/vehicle/tests.html`, `get_page_text`. Expected: `1 passed, 1 failed`.
+- [ ] **Step 4:** `preview_start {name:"vehicle-dev"}`, navigate to `http://127.0.0.1:8771/personal/vehicle/tests.html`, `get_page_text`. Expected: `1 passed, 1 failed`.
 - [ ] **Step 5:** Remove the failing test and reload. Expected: `1 passed, 0 failed`. The console shows no errors.
 - [ ] **Step 6:** Commit: `git add tools .claude/launch.json personal/vehicle/tests.html personal/vehicle/tests && git commit -m "Add local dev server and browser test harness for vehicle app"`
 
@@ -225,7 +225,7 @@ Screens and behavior:
 - [ ] **Step 2:** In preview at 375×812: create the nickname "Pat" and the car "Daily Driver". Expected: the home screen renders, there are no console errors, and the Quick Fuel button is fully in view (check `getBoundingClientRect().bottom < 812`).
 - [ ] **Step 3:** In the console, seed 8 weeks of $50 fuel plus a $96 monthly insurance bill via the repo and reload. Expected: Fuel (avg) $50.00, the insurance item at $22.15/wk, suggested = $72.15.
 - [ ] **Step 4:** Name a car `<img src=x onerror=alert(1)>`. Expected: it renders as text and nothing runs.
-- [ ] **Step 5:** `read_network_requests`. Expected: only `127.0.0.1:8766` requests.
+- [ ] **Step 5:** `read_network_requests`. Expected: only `127.0.0.1:8771` requests.
 - [ ] **Step 6:** Screenshot, then commit: `git commit -m "Vehicle app: shell and home screen"`
 
 ### Task 8: Entry forms, history, service schedule

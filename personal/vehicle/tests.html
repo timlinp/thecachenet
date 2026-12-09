@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Vehicle app tests</title><meta name="robots" content="noindex">
+<style>body{font:14px Consolas,monospace;background:#0a1120;color:#e9eff8;padding:20px}#fails{color:#ff9b85}</style></head>
+<body>
+<h1>Vehicle app tests</h1>
+<p id="summary">running…</p>
+<ul id="fails"></ul>
+<script type="module">
+import { run } from './tests/harness.js';
+const suites = ['smoke'];
+try {
+  for (const s of suites) await import(`./tests/${s}.test.js`);
+} catch (e) {
+  const li = document.createElement('li'); li.textContent = 'LOAD ERROR: ' + e.message;
+  document.getElementById('fails').append(li);
+}
+await run();
+</script>
+</body>
+</html>
