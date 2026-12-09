@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { newCar, remove, PRIORITIES } from '../js/model.js';
+import { newCar, remove, PRIORITIES, DEFAULT_SERVICES } from '../js/model.js';
 import * as S from '../js/schedules.js';
 
 const NOW = '2026-12-09T15:00:00.000Z', TODAY = '2026-12-09';
@@ -81,4 +81,12 @@ test('removed services are offered again; older "Brakes" counts as Brake pads', 
   ok(S.notOnSchedule(c).some(r => r.item === 'Tire rotation'), 'offered again after removal');
   c.services.push({ id: 'b', item: 'Brakes', priority: 'safety', everyMiles: 100000 });
   ok(S.onSchedule(c, rec('Brake pads')), 'alias matches');
+});
+
+test('recommended oil change matches the new-car default: 10,000 mi / 12 months (diesel 7,500)', () => {
+  const gas = S.recommendedFor('gas').find(r => r.item === 'Oil change');
+  const def = DEFAULT_SERVICES.find(s => s.item === 'Oil change');
+  eq([gas.everyMiles, gas.everyMonths], [10000, 12]);
+  eq([def.everyMiles, def.everyMonths], [10000, 12]);
+  eq(S.recommendedFor('diesel').find(r => r.item === 'Oil change').everyMiles, 7500);
 });

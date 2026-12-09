@@ -2,6 +2,10 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.9.1', date: '2026-12-09',
+    changes: ['Recommended oil change is now every 10,000 mi or 12 months, the same as a new car starts with (every 5,000 mi for older cars or hard driving; see the manual).'],
+  },
+  {
     version: '0.9.0', date: '2026-12-09',
     changes: [
       'Car payments: Service → + Add car payment. Only the payment, how often and the next due date are needed. Don’t know the payment? “Work it out” estimates it from price, down payment, APR and length.',
