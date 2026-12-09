@@ -260,3 +260,12 @@ test('paycheckWeeks is 1 weekly, 2 bi-weekly', () => {
   eq(C.paycheckWeeks({ every: 'week' }), 1);
   eq(C.paycheckWeeks({ every: '2weeks' }), 2);
 });
+
+test('saving entries are not spending', () => {
+  const c = bare();
+  add(c, 'fuel', { date: '2026-11-25', amount: 40, gallons: 10 });
+  add(c, 'saving', { date: '2026-11-26', amount: 100, alloc: { buffer: 100 } });
+  const w = weekly(c, TODAY);
+  eq(w.avgActual, 40); eq(w.bars.reduce((s, b) => s + b.amount, 0), 40);
+  ok(!C.paid(c).some(e => e.kind === 'saving'), 'paid() leaves out set-aside money');
+});

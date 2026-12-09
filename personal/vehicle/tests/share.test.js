@@ -98,3 +98,12 @@ test('FIX1/2: parseImport rejects bad entries and malformed car fields', () => {
   for (const [name, text] of Object.entries(cases)) ok(parseImport(text).error, name + ' should be rejected');
   ok(parseImport(mk(f => { month(f).entries.push({ id: 'z', kind: 'fuel', date: '2026-12-01', deleted: true, updatedAt: T1 }); })).cars, 'tombstones are fine');
 });
+
+test('saving entries survive a bundle round-trip', () => {
+  const [a] = pair();
+  a.entries.push(newEntry('saving', { date: '2026-12-05', amount: 20, alloc: { buffer: 20 } }, 'Pat', T1));
+  const back = parseImport(makeBundle([a], () => 'Daily Driver').text);
+  ok(!back.error, back.error);
+  const s = back.cars[0].entries.find(e => e.kind === 'saving');
+  eq([s.amount, s.alloc], [20, { buffer: 20 }]);
+});

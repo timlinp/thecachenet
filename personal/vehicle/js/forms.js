@@ -5,7 +5,7 @@ import { h, field, openSheet, closeSheet, toast, money } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 
 export const KIND_LABEL = { fuel: 'Fuel', insurance: 'Insurance', maintenance: 'Maintenance', registration: 'Registration', tags: 'Tags',
-  inspection: 'Inspection', emissions: 'Emissions', deferred: 'Deferred repair', subscription: 'Subscription', other: 'Other' };
+  inspection: 'Inspection', emissions: 'Emissions', deferred: 'Deferred repair', subscription: 'Subscription', other: 'Other', saving: 'Set aside' };
 const PAPERWORK = ['registration', 'tags', 'inspection', 'emissions'];
 const DEFAULT_PRIORITY = { tires: 'safety', brakes: 'safety', 'oil change': 'needed', 'timing belt': 'needed', battery: 'needed', ac: 'comfort', 'a/c': 'comfort' };
 export const guessPriority = item => DEFAULT_PRIORITY[String(item || '').trim().toLowerCase()] || 'needed';

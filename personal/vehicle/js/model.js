@@ -1,7 +1,8 @@
 // Vehicle Cost Tracker data model: cars, entries, and the per-car JSON file layout.
 export const FORMAT = 'thecache.vehicle';
 export const VERSION = 2;
-export const MONTHLY_KINDS = ['fuel', 'insurance', 'subscription', 'other'];
+// 'saving' = money set aside into savings jars; never counted as spending.
+export const MONTHLY_KINDS = ['fuel', 'insurance', 'subscription', 'other', 'saving'];
 export const MAINT_KINDS = ['maintenance', 'registration', 'tags', 'inspection', 'emissions', 'deferred'];
 export const PRIORITIES = ['mandatory', 'safety', 'needed', 'comfort'];
 // A new car starts with just an oil change; everything else is added from the recommended

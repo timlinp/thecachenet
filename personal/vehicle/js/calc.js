@@ -23,7 +23,8 @@ export function weekStart(date) {
   return addDays(date, -((day + 6) % 7));
 }
 
-export const paid = car => live(car.entries).filter(e => e.kind !== 'deferred');
+// Money actually spent: not open repair estimates, not money set aside into jars.
+export const paid = car => live(car.entries).filter(e => e.kind !== 'deferred' && e.kind !== 'saving');
 
 export function weekly(car, today) {
   const end = weekStart(today), start = addDays(end, -56);
