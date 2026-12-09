@@ -6,8 +6,10 @@ import { renderHome } from './home.js';
 import { openEntryForm, payItem, renderLog } from './forms.js';
 import { renderHistory } from './history.js';
 import { renderServices } from './services.js';
+import { renderShare } from './sharescreen.js';
+import { renderData } from './datascreen.js';
 
-const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices };
+const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices, share: renderShare, data: renderData };
 export function registerScreen(name, render) { screens[name] = render; }
 
 let storageOk = true;
@@ -52,7 +54,7 @@ function setInclude(item, value) {
   commit(car);
 }
 
-function go(screen) { state.screen = screens[screen] ? screen : 'home'; render(); window.scrollTo(0, 0); }
+function go(screen) { state.stopCamera?.(); state.stopCamera = null; state.screen = screens[screen] ? screen : 'home'; render(); window.scrollTo(0, 0); }
 
 function selectCar(id) {
   state.car = state.cars.find(c => c.carId === id) || state.cars[0] || null;

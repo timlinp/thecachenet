@@ -100,3 +100,10 @@ button.mini{min-height:32px;padding:4px 8px;font-size:12px;margin-left:8px}
 .field.row{display:flex;align-items:center;gap:10px}
 .warn{color:var(--red)!important}
 .list .entry .amt{display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}
+.qr{display:flex;justify-content:center}
+.qr svg{width:min(70vw,260px);height:auto;background:#fff;padding:10px;border-radius:4px}
+.center{text-align:center}
+pre.code{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#060b15;border:1px solid var(--line);padding:8px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.scanvid{width:100%;border:1px solid var(--line2);margin:8px 0}
+.vt code{font-size:13px;color:var(--cyan)}
