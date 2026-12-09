@@ -1,0 +1,108 @@
+// Service screen: the service schedule, recurring bills, and car settings (rename / delete).
+import { live, upsert, remove, uid, PRIORITIES } from './model.js';
+import { serviceStatus, MANDATORY_KINDS } from './calc.js';
+import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
+import { PRIORITY_LABEL } from './home.js';
+import { KIND_LABEL } from './forms.js';
+
+const num = (value, attrs = {}) => h('input', { type: 'number', inputmode: 'decimal', min: '0', value: value ?? '', ...attrs });
+const nOrNull = el => (el.value === '' ? null : Number(el.value));
+
+function editService(ctx, s = null) {
+  const item = h('input', { value: s?.item || '', maxLength: 60, placeholder: 'e.g. Tires, Coolant flush' });
+  const miles = num(s?.everyMiles, { step: '500' }), months = num(s?.everyMonths, { step: '1' });
+  const est = num(s?.estimate, { step: '0.01' });
+  const pri = h('select', {}, PRIORITIES.filter(p => p !== 'mandatory').map(p => h('option', { value: p, selected: p === (s?.priority || 'needed') }, PRIORITY_LABEL[p])));
+  const err = h('p', { class: 'err', role: 'alert' });
+  const form = h('form', { class: 'form', onsubmit: e => {
+    e.preventDefault();
+    if (!item.value.trim()) { err.textContent = 'Name the service.'; return; }
+    if (!miles.value && !months.value) { err.textContent = 'Set miles, months, or both.'; return; }
+    const car = structuredClone(ctx.state.car);
+    car.services = upsert(car.services, { id: s?.id || uid(), include: s?.include ?? true, ...s, item: item.value.trim(), everyMiles: nOrNull(miles),
+      everyMonths: nOrNull(months), estimate: nOrNull(est), priority: pri.value }, ctx.now());
+    closeSheet(); ctx.commit(car);
+  } }, field('Service', item), h('div', { class: 'grid2' }, field('Every (miles)', miles), field('Every (months)', months)),
+    field('Priority', pri), field('Cost estimate ($)', est, 'Blank = use what it cost last time.'), err,
+    h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
+      s ? h('button', { type: 'button', class: 'danger', onclick: () => {
+        if (!confirm(`Remove ${s.item} from the schedule? Past entries stay in history.`)) return;
+        const car = structuredClone(ctx.state.car); car.services = remove(car.services, s.id, ctx.now()); closeSheet(); ctx.commit(car);
+      } }, 'Remove') : null));
+  openSheet(s ? 'Edit service' : 'Add service', form);
+}
+
+function editBill(ctx, b = null) {
+  const kinds = ['insurance', 'registration', 'tags', 'inspection', 'emissions', 'other'];
+  const kind = h('select', { disabled: !!b }, kinds.map(k => h('option', { value: k, selected: k === (b?.kind || 'registration') }, KIND_LABEL[k])));
+  const label = h('input', { value: b?.label || '', maxLength: 40, placeholder: 'Optional label' });
+  const amt = num(b?.amount, { step: '0.01' });
+  const repeat = h('select', {}, [['monthly', 'Monthly'], ['yearly', 'Yearly'], ['none', 'One time']].map(([v, l]) => h('option', { value: v, selected: v === (b?.repeat || 'yearly') }, l)));
+  const next = h('input', { type: 'date', value: b?.nextDue || '' });
+  const err = h('p', { class: 'err', role: 'alert' });
+  const form = h('form', { class: 'form', onsubmit: e => {
+    e.preventDefault();
+    if (!next.value) { err.textContent = 'Set the next due date.'; return; }
+    if (amt.value === '' || Number(amt.value) < 0) { err.textContent = 'Enter an amount of 0 or more.'; return; }
+    const car = structuredClone(ctx.state.car);
+    car.bills = upsert(car.bills, { id: b?.id || uid(), include: true, ...b, kind: kind.value, label: label.value.trim() || KIND_LABEL[kind.value],
+      amount: Number(amt.value), repeat: repeat.value, nextDue: next.value }, ctx.now());
+    closeSheet(); ctx.commit(car);
+  } }, field('Type', kind), field('Label', label), h('div', { class: 'grid2' }, field('Amount ($)', amt), field('Repeats', repeat)), field('Next due', next), err,
+    h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
+      b ? h('button', { type: 'button', class: 'danger', onclick: () => {
+        if (!confirm(`Remove the ${b.label} bill? Past payments stay in history.`)) return;
+        const car = structuredClone(ctx.state.car); car.bills = remove(car.bills, b.id, ctx.now()); closeSheet(); ctx.commit(car);
+      } }, 'Remove') : null));
+  openSheet(b ? 'Edit bill' : 'Add bill', form);
+}
+
+function editCar(ctx) {
+  const car0 = ctx.state.car;
+  const name = h('input', { value: car0.name, maxLength: 60 }), model = h('input', { value: car0.model || '', maxLength: 60 });
+  const form = h('form', { class: 'form', onsubmit: e => {
+    e.preventDefault();
+    if (!name.value.trim()) return;
+    const car = { ...structuredClone(car0), name: name.value.trim(), model: model.value.trim(), nameUpdatedAt: ctx.now() };
+    closeSheet(); ctx.commit(car); toast('Car updated. Its files were renamed to match.');
+  } }, field('Car name', name), field('Make / model', model),
+    h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
+      h('button', { type: 'button', class: 'danger', onclick: () => {
+        if (!confirm(`Delete ${car0.name} and all its records from this device? Download a backup first if you might want them. This can’t be undone.`)) return;
+        ctx.repo.deleteCar(car0.carId);
+        ctx.state.cars = ctx.state.cars.filter(c => c.carId !== car0.carId);
+        ctx.state.car = ctx.state.cars[0] || null;
+        closeSheet(); ctx.render(); toast('Car deleted.');
+      } }, 'Delete car')));
+  openSheet('Car settings', form);
+}
+
+export function renderServices(main, ctx) {
+  const car = ctx.state.car, today = ctx.today();
+  main.append(h('section', { class: 'box' }, h('h2', {}, 'Service schedule'),
+    h('p', { class: 'small' }, 'Maintenance that keeps the car alive, due by miles or months, whichever comes first.'),
+    h('div', { class: 'list' }, live(car.services).map(s => {
+      const st = serviceStatus(car, s, today);
+      const every = [s.everyMiles ? Number(s.everyMiles).toLocaleString() + ' mi' : '', s.everyMonths ? s.everyMonths + ' mo' : ''].filter(Boolean).join(' / ');
+      const status = !st ? 'when was this last done?' : [st.overdue ? 'OVERDUE' : '', st.dueDate ? 'due ~' + st.dueDate : '',
+        st.milesLeft != null ? Math.round(st.milesLeft).toLocaleString() + ' mi left' : ''].filter(Boolean).join(' · ');
+      return h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editService(ctx, s), onkeydown: e => { if (e.key === 'Enter') editService(ctx, s); } },
+        h('span', {}, s.item, h('small', {}, `${PRIORITY_LABEL[s.priority] || ''} · every ${every}`), h('small', { class: st?.overdue ? 'warn' : '' }, status)),
+        h('span', { class: 'amt' }, s.estimate ? money(s.estimate) : st?.lastCost ? money(st.lastCost) : '—',
+          !st ? h('button', { class: 'ghost mini', onclick: e => { e.stopPropagation(); ctx.openEntryForm('maintenance', { pastService: true, prefill: { serviceId: s.id } }); } }, 'Log last') : null));
+    })),
+    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editService(ctx) }, '+ Add service'),
+      h('button', { class: 'ghost', onclick: () => ctx.openEntryForm('maintenance', { pastService: true }) }, '+ Add past service'))));
+
+  main.append(h('section', { class: 'box' }, h('h2', {}, 'Bills'),
+    h('p', { class: 'small' }, 'Insurance, registration, tags, inspection and emissions. Mandatory bills always count toward set-aside.'),
+    h('div', { class: 'list' }, live(car.bills).length ? live(car.bills).map(b => h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editBill(ctx, b), onkeydown: e => { if (e.key === 'Enter') editBill(ctx, b); } },
+      h('span', {}, b.label, h('small', {}, `${b.repeat} · next due ${b.nextDue || '—'}${MANDATORY_KINDS.includes(b.kind) ? ' · mandatory' : ''}`)),
+      h('span', { class: 'amt' }, money(b.amount)))) : h('p', { class: 'small' }, 'No bills yet.')),
+    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editBill(ctx) }, '+ Add bill'))));
+
+  main.append(h('section', { class: 'box' }, h('h2', {}, 'This car'),
+    h('div', { class: 'row-line' }, h('span', {}, car.name), h('span', { class: 'small' }, car.model || '')),
+    h('div', { class: 'row-line' }, h('span', {}, 'Drivers'), h('span', { class: 'small' }, (car.drivers || []).join(', ') || '—')),
+    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editCar(ctx) }, 'Rename / delete car'))));
+}

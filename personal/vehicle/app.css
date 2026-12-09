@@ -87,7 +87,16 @@ table.proj{width:100%;border-collapse:collapse;margin-bottom:6px;font-variant-nu
 #toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:80px;z-index:30;display:grid;gap:6px;width:min(92vw,520px)}
 .toast{background:#060b15;color:var(--ink);border:1px solid var(--amber);padding:10px 12px;border-radius:4px;font-size:14px}
 
-.list .entry{display:grid;grid-template-columns:1fr auto;gap:6px;padding:8px 0;border-bottom:1px dotted var(--line);cursor:pointer}
+.list .entry{position:static;display:grid;grid-template-columns:1fr auto;gap:6px;padding:8px 0;border-left:0;border-bottom:1px dotted var(--line);cursor:pointer}
+.list .entry::before{content:none}
+.list .entry:last-child{padding-bottom:8px}
 .list .entry small{display:block}
 .btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 @media (prefers-reduced-motion:reduce){.app-top .cur{animation:none}}
+.logrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.logrid button{justify-content:center}
+.logrid button:first-child{grid-column:1/-1}
+button.mini{min-height:32px;padding:4px 8px;font-size:12px;margin-left:8px}
+.field.row{display:flex;align-items:center;gap:10px}
+.warn{color:var(--red)!important}
+.list .entry .amt{display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}

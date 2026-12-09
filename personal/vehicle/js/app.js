@@ -3,8 +3,11 @@ import { newCar, upsert } from './model.js';
 import { webBackend, createRepo, migrateIfNeeded } from './storage.js';
 import { h, toast, openSheet, closeSheet, field, localToday } from './ui.js';
 import { renderHome } from './home.js';
+import { openEntryForm, payItem, renderLog } from './forms.js';
+import { renderHistory } from './history.js';
+import { renderServices } from './services.js';
 
-const screens = { home: renderHome };
+const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices };
 export function registerScreen(name, render) { screens[name] = render; }
 
 let storageOk = true;
@@ -22,7 +25,8 @@ export const ctx = {
   today: localToday,
   now: () => new Date().toISOString(),
   go, commit, render, setInclude, openAddCar, setDevice,
-  openEntryForm: () => toast('Entry forms arrive in the next step.'),
+  openEntryForm: (kind, opts) => openEntryForm(ctx, kind, opts),
+  payItem: item => payItem(ctx, item),
 };
 
 function setDevice(patch) {
