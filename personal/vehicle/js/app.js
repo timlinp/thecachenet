@@ -8,8 +8,9 @@ import { renderHistory } from './history.js';
 import { renderServices } from './services.js';
 import { renderShare } from './sharescreen.js';
 import { renderData } from './datascreen.js';
+import { renderAbout } from './about.js';
 
-const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices, share: renderShare, data: renderData };
+const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices, share: renderShare, data: renderData, about: renderAbout };
 export function registerScreen(name, render) { screens[name] = render; }
 
 // Use real storage whenever it can be read, even if it's full (save errors are reported per save).
@@ -93,7 +94,8 @@ function nav() {
 }
 const footer = () => h('footer', { class: 'app-foot' },
   h('a', { href: 'https://thecache.net/' }, 'thecache.net'), ' · ',
-  h('a', { href: 'https://ko-fi.com/thecachenet', rel: 'noopener' }, 'Support the developer (optional)'),
+  h('a', { href: 'https://ko-fi.com/thecachenet', rel: 'noopener' }, 'Support the developer (optional)'), ' · ',
+  h('a', { href: '#about', onclick: e => { e.preventDefault(); go('about'); } }, 'About this app'),
   h('div', { class: 'small' }, 'No GPS · no accounts · no tracking. Your data stays on this device.'));
 
 function firstRun(root) {

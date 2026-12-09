@@ -107,3 +107,7 @@ pre.code{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#06
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .scanvid{width:100%;border:1px solid var(--line2);margin:8px 0}
 .vt code{font-size:13px;color:var(--cyan)}
+
+/* About: third-party licenses */
+.credit h3 { font-size: 1rem; margin: .8rem 0 .2rem; }
+.credit pre.license { white-space: pre-wrap; font-size: .75rem; max-height: 50vh; overflow: auto; }
