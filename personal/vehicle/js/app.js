@@ -10,6 +10,7 @@ import { renderShare } from './sharescreen.js';
 import { renderData } from './datascreen.js';
 import { renderAbout } from './about.js';
 import { APP_VERSION, APP_DATE } from './version.js';
+import { shouldShowTester, openTesterNote, FEEDBACK_URL } from './welcome.js';
 
 const screens = { home: renderHome, log: renderLog, history: renderHistory, services: renderServices, share: renderShare, data: renderData, about: renderAbout };
 export function registerScreen(name, render) { screens[name] = render; }
@@ -96,6 +97,7 @@ function nav() {
 }
 const footer = () => h('footer', { class: 'app-foot' },
   h('a', { href: 'https://thecache.net/' }, 'thecache.net'), ' · ',
+  h('a', { href: FEEDBACK_URL, target: '_blank', rel: 'noopener' }, 'Report a problem or suggestion'), ' · ',
   h('a', { href: 'https://ko-fi.com/thecachenet', rel: 'noopener' }, 'Support the developer (optional)'), ' · ',
   h('a', { href: '#about', onclick: e => { e.preventDefault(); go('about'); } }, 'About this app'),
   h('div', { class: 'small ver' }, `Web alpha ${APP_VERSION} · updated ${APP_DATE}`),
@@ -130,6 +132,7 @@ export function render() {
   root.append(header());
   const main = h('main', { id: 'main', class: 'app-main' });
   root.append(main, nav(), footer());
+  if (shouldShowTester(state.device)) { setDevice({ testerSeen: true }); queueMicrotask(() => openTesterNote(ctx)); }
   if (!state.car && state.screen !== 'share' && state.screen !== 'data') { noCars(main); return; }
   try { screens[state.screen](main, ctx); }
   catch (e) { console.error(e); main.append(h('p', { class: 'err' }, 'Something went wrong drawing this screen: ' + e.message)); }

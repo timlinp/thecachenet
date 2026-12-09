@@ -2,6 +2,13 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.10.1', date: '2026-12-09',
+    changes: [
+      'A one-time welcome note for testers: what to try, and where to send problems and suggestions (Ko-fi).',
+      '“Report a problem or suggestion” link at the bottom of every screen.',
+    ],
+  },
+  {
     version: '0.10.0', date: '2026-12-09',
     changes: [
       'What this car costs: Home → Projections → “What this car costs →”. Per week, per month and per mile, plus what you’ve actually spent.',
