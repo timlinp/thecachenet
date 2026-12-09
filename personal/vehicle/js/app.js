@@ -5,7 +5,7 @@ import { h, toast, openSheet, closeSheet, field, localToday } from './ui.js';
 import { renderHome } from './home.js';
 import { openEntryForm, payItem, renderLog } from './forms.js';
 import { renderHistory } from './history.js';
-import { renderServices } from './services.js';
+import { renderServices, engineSelect } from './services.js';
 import { renderShare } from './sharescreen.js';
 import { renderData } from './datascreen.js';
 import { renderAbout } from './about.js';
@@ -68,13 +68,14 @@ function selectCar(id) {
 function openAddCar() {
   const name = h('input', { required: true, maxLength: 60, placeholder: 'Daily driver', autocomplete: 'off' });
   const model = h('input', { maxLength: 60, placeholder: '2014 Civic (optional)', autocomplete: 'off' });
+  const engine = engineSelect('gas');
   const err = h('p', { class: 'err', role: 'alert' });
   const form = h('form', { class: 'form', onsubmit: e => {
     e.preventDefault();
     if (!name.value.trim()) { err.textContent = 'Give the car a name.'; return; }
-    const car = newCar({ name: name.value, model: model.value, by: state.device.nickname || 'Me', now: ctx.now() });
+    const car = newCar({ name: name.value, model: model.value, powertrain: engine.value, by: state.device.nickname || 'Me', now: ctx.now() });
     closeSheet(); commit(car); selectCar(car.carId); render();
-  } }, field('Car name', name), field('Make / model', model), err, h('button', { type: 'submit' }, 'Add car'));
+  } }, field('Car name', name), field('Make / model', model), field('Engine', engine, 'Picks which maintenance is recommended.'), err, h('button', { type: 'submit' }, 'Add car'));
   openSheet('Add a car', form);
 }
 

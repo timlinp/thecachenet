@@ -9,7 +9,11 @@ export const PRIORITIES = ['mandatory', 'safety', 'needed', 'comfort'];
 export const DEFAULT_SERVICES = [
   { item: 'Oil change', priority: 'needed', everyMiles: 10000, everyMonths: 12, estimate: null },
 ];
-const CAR_FIELDS = ['carId', 'name', 'model', 'nameUpdatedAt', 'drivers', 'units', 'currency', 'services', 'bills'];
+export const POWERTRAINS = ['gas', 'diesel', 'hybrid', 'electric'];
+export const POWERTRAIN_LABEL = { gas: 'Gas', diesel: 'Diesel', hybrid: 'Hybrid', electric: 'Electric' };
+// Cars saved before 0.7.0 have no engine type: they count as gas.
+export const powertrainOf = car => (POWERTRAINS.includes(car?.powertrain) ? car.powertrain : 'gas');
+const CAR_FIELDS = ['carId', 'name', 'model', 'powertrain', 'nameUpdatedAt', 'drivers', 'units', 'currency', 'services', 'bills'];
 
 export function uid() {
   const b = crypto.getRandomValues(new Uint8Array(8));
@@ -21,9 +25,9 @@ export function safeName(name) {
   return s || 'Car';
 }
 
-export function newCar({ name, model = '', by, now }) {
+export function newCar({ name, model = '', by, now, powertrain = 'gas' }) {
   return {
-    carId: uid(), name: String(name).trim(), model: String(model ?? '').trim(), nameUpdatedAt: now,
+    carId: uid(), name: String(name).trim(), model: String(model ?? '').trim(), powertrain, nameUpdatedAt: now,
     drivers: by ? [by] : [], units: 'us', currency: 'USD',
     services: DEFAULT_SERVICES.map(s => ({ id: uid(), ...s, include: true, updatedAt: now })),
     bills: [], entries: [],
@@ -69,7 +73,7 @@ export function carToFiles(car, folder = safeName(car.name)) {
 export function filesToCars(files) {
   const cars = new Map();
   const get = id => {
-    if (!cars.has(id)) cars.set(id, { carId: id, name: 'Imported car', model: '', nameUpdatedAt: '', drivers: [], units: 'us', currency: 'USD', services: [], bills: [], entries: [] });
+    if (!cars.has(id)) cars.set(id, { carId: id, name: 'Imported car', model: '', powertrain: 'gas', nameUpdatedAt: '', drivers: [], units: 'us', currency: 'USD', services: [], bills: [], entries: [] });
     return cars.get(id);
   };
   for (const f of Object.values(files)) {
@@ -113,6 +117,7 @@ export function mergeCars(local, incoming) {
     ...local,
     name: renamed ? incoming.name : local.name,
     model: renamed ? incoming.model : local.model,
+    powertrain: renamed ? incoming.powertrain ?? local.powertrain : local.powertrain,
     nameUpdatedAt: renamed ? incoming.nameUpdatedAt : local.nameUpdatedAt,
     drivers: [...new Set([...(local.drivers || []), ...(incoming.drivers || [])])],
     services: unionById(local.services, incoming.services),

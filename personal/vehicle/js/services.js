@@ -1,5 +1,5 @@
 // Service screen: the service schedule, recurring bills, and car settings (rename / delete).
-import { live, upsert, remove, uid, PRIORITIES } from './model.js';
+import { live, upsert, remove, uid, PRIORITIES, POWERTRAINS, POWERTRAIN_LABEL, powertrainOf } from './model.js';
 import { serviceStatus, MANDATORY_KINDS } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
@@ -72,12 +72,13 @@ function editBill(ctx, b = null) {
 function editCar(ctx) {
   const car0 = ctx.state.car;
   const name = h('input', { value: car0.name, maxLength: 60 }), model = h('input', { value: car0.model || '', maxLength: 60 });
+  const engine = engineSelect(powertrainOf(car0));
   const form = h('form', { class: 'form', onsubmit: e => {
     e.preventDefault();
     if (!name.value.trim()) return;
-    const car = { ...structuredClone(car0), name: name.value.trim(), model: model.value.trim(), nameUpdatedAt: ctx.now() };
+    const car = { ...structuredClone(car0), name: name.value.trim(), model: model.value.trim(), powertrain: engine.value, nameUpdatedAt: ctx.now() };
     closeSheet(); ctx.commit(car); toast('Car updated. Its files were renamed to match.');
-  } }, field('Car name', name), field('Make / model', model),
+  } }, field('Car name', name), field('Make / model', model), field('Engine', engine, 'Changing it never removes items already on the schedule.'),
     h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
       h('button', { type: 'button', class: 'danger', onclick: () => {
         if (!confirm(`Delete ${car0.name} and all its records from this device? Download a backup first if you might want them. This can’t be undone.`)) return;
@@ -131,3 +132,6 @@ export function renderServices(main, ctx) {
     h('div', { class: 'row-line' }, h('span', {}, 'Drivers'), h('span', { class: 'small' }, (car.drivers || []).join(', ') || '—')),
     h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editCar(ctx) }, 'Rename / delete car'))));
 }
+
+// Engine type picker for Add car and Car settings.
+export const engineSelect = value => h('select', {}, POWERTRAINS.map(p => h('option', { value: p, selected: p === value }, POWERTRAIN_LABEL[p])));

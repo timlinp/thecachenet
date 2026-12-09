@@ -83,3 +83,24 @@ test('folderFor gives colliding names distinct folders', () => {
   ok(f !== 'A-B', 'distinct'); eq(f, `A-B (${b.carId.slice(0, 4)})`);
   eq(folderFor(b, new Set()), 'A-B');
 });
+
+// Engine type (0.7.0). Namespace import so a missing export fails the test, not the whole suite.
+import * as M from '../js/model.js';
+const T2 = '2026-12-09T16:00:00.000Z';
+
+test('newCar records the engine type (default gas)', () => {
+  eq(car().powertrain, 'gas');
+  eq(newCar({ name: 'E', by: 'Pat', now: NOW, powertrain: 'electric' }).powertrain, 'electric');
+  eq(M.powertrainOf({}), 'gas');
+  eq(M.POWERTRAINS, ['gas', 'diesel', 'hybrid', 'electric']);
+  eq(M.POWERTRAIN_LABEL.electric, 'Electric');
+});
+
+test('powertrain is saved in the car file and merges with the newer rename', () => {
+  const c = newCar({ name: 'D', by: 'Pat', now: NOW, powertrain: 'hybrid' });
+  const carFile = Object.values(carToFiles(c)).find(f => f.services);
+  eq(carFile.powertrain, 'hybrid');
+  eq(filesToCars(carToFiles(c))[0].powertrain, 'hybrid');
+  eq(M.mergeCars(c, { ...c, powertrain: 'diesel', nameUpdatedAt: T2 }).powertrain, 'diesel');
+  eq(M.mergeCars(c, { ...c, powertrain: 'diesel', nameUpdatedAt: '2000-01-01T00:00:00.000Z' }).powertrain, 'hybrid');
+});
