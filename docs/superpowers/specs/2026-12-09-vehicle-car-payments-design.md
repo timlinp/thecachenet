@@ -91,7 +91,7 @@ The car payment is usually the biggest fixed car cost, and a missed or short pay
 ## Constraints
 
 - Same as before: no build step or dependencies; data only through `h()`; old data loads unchanged (bills with the old repeat values work as they do now); every money calculation is a pure function in `calc.js` with tests; `version.js` gets a 0.9.0 entry; push `main` only.
-- A phone still on ≤ 0.8.x will reject a shared file containing `carpayment` entries or a bill with `repeat: 'custom'` (the same limitation as `saving` entries). That's acceptable: the web app updates on reload.
+- **This is a web alpha** (runs in a phone's browser; there is no installed app yet). No compatibility is owed to files from older alpha builds or to older copies; everyone gets the latest build on reload. Real versioned releases and a test app come once the UI, events and history are complete. *Claude's call:* the footer and About read "Web alpha 0.9.0" so testers know what they're on.
 
 ## Left to the builder
 
