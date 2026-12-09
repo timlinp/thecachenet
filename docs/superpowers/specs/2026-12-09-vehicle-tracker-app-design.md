@@ -344,9 +344,7 @@ above the fold. Reuse `css/site.css` variables. Respect reduced-motion.
   Node/Python here. Add a tiny PowerShell static server script (`tools/serve.ps1`,
   localhost only) plus a `.claude/launch.json` entry. Nothing is published to
   thecache.net until the owner chooses to deploy.
-- **Repo:** two identical copies of the site repo exist (`Documents/TheCache/thecache-site`,
-  which CLAUDE.md names as primary, and `Documents/thecache-site`, which this branch
-  was cut from). The owner should pick one before code lands.
+- **Repo:** `Documents/thecache-site` is the main repo (owner, 2026-12-09). `Documents/TheCache/thecache-site` is an older copy to be archived.
 
 ## 14. Left to the builder
 Exact screen navigation (tabs vs. single scroll), the web storage key scheme, the ID
