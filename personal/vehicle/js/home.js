@@ -2,7 +2,7 @@
 import { summary, alerts, fuelStats } from './calc.js';
 import { PRIORITIES } from './model.js';
 import { h, money } from './ui.js';
-import { minusButton } from './services.js';
+import { minusButton, openAddItem } from './services.js';
 
 // Schedule items and bills can be taken off the car right from Home.
 function removable(ctx, car, i) {
@@ -40,7 +40,7 @@ export function renderHome(main, ctx) {
           h('input', { type: 'checkbox', checked: i.include, disabled: i.locked, onchange: e => ctx.setInclude(i, e.target.checked) }),
           h('span', { class: 'what' }, i.label, h('small', {}, [i.amount ? money(i.amount) : '', i.dueDate ? 'by ' + i.dueDate : '', i.note].filter(Boolean).join(' · '))),
           h('span', { class: 'amt' }, i.perWeek ? money(i.perWeek) + '/wk' : '—', removable(ctx, car, i)))))) : h('p', { class: 'small' }, 'Nothing coming up yet. Add bills, services or deferred repairs.'),
-      h('div', { class: 'btnrow' }, h('button', { class: 'ghost mini', onclick: () => ctx.go('services') }, '+ Add from recommended schedules')))));
+      h('div', { class: 'btnrow' }, h('button', { class: 'ghost mini', onclick: () => openAddItem(ctx) }, '+ Add item')))));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Due this week'),
     s.dueThisWeek.length ? s.dueThisWeek.map(i => h('label', { class: 'item' },

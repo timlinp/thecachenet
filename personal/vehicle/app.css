@@ -121,3 +121,5 @@ pre.code{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#06
 /* +/- buttons on schedule items */
 button.pm { min-width: 2rem; font-weight: 700; margin-left: .4rem; }
 .item .amt { display: inline-flex; align-items: center; gap: .2rem; }
+.additem .pm-add { font-weight: 700; color: var(--amber); padding: 0 .4rem; }
+.additem .entry { cursor: pointer; }

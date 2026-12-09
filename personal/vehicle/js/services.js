@@ -1,6 +1,6 @@
 // Service screen: the service schedule, recurring bills, and car settings (rename / delete).
 import { live, upsert, remove, uid, PRIORITIES, POWERTRAINS, POWERTRAIN_LABEL, powertrainOf } from './model.js';
-import { serviceStatus, MANDATORY_KINDS } from './calc.js';
+import { serviceStatus, setAside, MANDATORY_KINDS } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 import { KIND_LABEL } from './forms.js';
@@ -16,6 +16,48 @@ export function removeItem(ctx, source, x) {
 }
 export const minusButton = (ctx, source, x) => h('button', { class: 'ghost mini pm', 'aria-label': `Remove ${source === 'service' ? x.item : x.label}`,
   onclick: e => { e.preventDefault(); e.stopPropagation(); removeItem(ctx, source, x); } }, '−');
+
+const everyText = r => [r.everyMiles ? Number(r.everyMiles).toLocaleString() + ' mi' : '', r.everyMonths ? r.everyMonths + ' mo' : ''].filter(Boolean).join(' / ');
+
+// "+ Add item": pick a recommendation for this car's engine type, optionally say when it was last
+// done, Confirm. Every field can stay blank; the item then saves from today at its steady rate.
+export function openAddItem(ctx) {
+  const car = ctx.state.car, recs = notOnSchedule(car);
+  const body = h('div', { class: 'additem' });
+  const list = () => {
+    body.replaceChildren(h('p', { class: 'small' }, `Typical intervals and costs for a ${POWERTRAIN_LABEL[powertrainOf(car)].toLowerCase()} car. Your owner’s manual is the final word.`),
+      recs.length ? h('div', {}, PRIORITIES.filter(p => recs.some(r => r.priority === p)).map(p => h('div', { class: 'grp' },
+        h('div', { class: 'grp-h p-' + p }, PRIORITY_LABEL[p]),
+        h('div', { class: 'list' }, recs.filter(r => r.priority === p).map(r => h('div', { class: 'entry', role: 'button', tabindex: '0',
+          onclick: () => details(r), onkeydown: e => { if (e.key === 'Enter') details(r); } },
+          h('span', {}, r.item, h('small', {}, `every ${everyText(r)} · typical ${money(r.cost)}`), h('small', {}, r.why)),
+          h('span', { class: 'amt' }, h('span', { class: 'pm-add', 'aria-hidden': 'true' }, '+')))))))) : h('p', {}, `Every recommended item for a ${POWERTRAIN_LABEL[powertrainOf(car)].toLowerCase()} car is on the schedule.`));
+  };
+  const details = r => {
+    const date = h('input', { type: 'date', max: ctx.today() });
+    const odo = num('', { step: '1', placeholder: 'from the dash' });
+    const est = num(r.cost, { step: '0.01' });
+    const err = h('p', { class: 'err', role: 'alert' });
+    body.replaceChildren(h('form', { class: 'form', onsubmit: e => {
+      e.preventDefault();
+      if (date.value && date.value > ctx.today()) { err.textContent = 'Last done can’t be in the future.'; return; }
+      const next = addItem(structuredClone(car), r, { lastDate: date.value, lastOdo: nOrNull(odo), estimate: est.value === '' ? r.cost : Number(est.value),
+        today: ctx.today(), now: ctx.now(), by: ctx.state.device.nickname || 'Me' });
+      closeSheet();
+      if (!ctx.commit(next)) return;
+      const added = next.services.find(s => s.item === r.item && !s.deleted);
+      const it = setAside(next, ctx.today()).find(i => i.ref === added?.id);
+      toast(`${r.item} added: saving ${money(it?.perWeek || 0)}/wk to start.`);
+    } }, h('p', {}, h('b', {}, r.item), h('small', {}, ` · every ${everyText(r)}`)),
+      h('p', { class: 'small' }, 'When was it last done? Skip it if you don’t know: the app starts saving today and works out a due date as you log fuel and mileage.'),
+      h('div', { class: 'grid2' }, field('Last done (date)', date), field('Odometer then', odo)),
+      field('Cost estimate ($)', est, 'Typical cost; change it to your quote.'), err,
+      h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Confirm'), h('button', { type: 'button', class: 'ghost', onclick: list }, 'Back'))));
+    date.focus();
+  };
+  list();
+  openSheet('Add item', body);
+}
 
 const num = (value, attrs = {}) => h('input', { type: 'number', inputmode: 'decimal', min: '0', value: value ?? '', ...attrs });
 const nOrNull = el => (el.value === '' ? null : Number(el.value));
@@ -97,7 +139,7 @@ export function renderServices(main, ctx) {
     h('div', { class: 'list' }, live(car.services).map(s => {
       const st = serviceStatus(car, s, today);
       const every = [s.everyMiles ? Number(s.everyMiles).toLocaleString() + ' mi' : '', s.everyMonths ? s.everyMonths + ' mo' : ''].filter(Boolean).join(' / ');
-      const status = !st ? 'when was this last done?' : [st.overdue ? 'OVERDUE' : '', st.dueDate ? 'due ~' + st.dueDate : '',
+      const status = !st ? 'due date unknown · saving from today' : [st.overdue ? 'OVERDUE' : '', st.dueDate ? 'due ~' + st.dueDate : '',
         st.milesLeft != null ? Math.round(st.milesLeft).toLocaleString() + ' mi left' : ''].filter(Boolean).join(' · ');
       return h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editService(ctx, s), onkeydown: e => { if (e.key === 'Enter') editService(ctx, s); } },
         h('span', {}, s.item, h('small', {}, `${PRIORITY_LABEL[s.priority] || ''} · every ${every}`), h('small', { class: st?.overdue ? 'warn' : '' }, status)),
@@ -105,20 +147,10 @@ export function renderServices(main, ctx) {
           !st ? h('button', { class: 'ghost mini', onclick: e => { e.stopPropagation(); ctx.openEntryForm('maintenance', { pastService: true, prefill: { serviceId: s.id } }); } }, 'Log last') : null,
           minusButton(ctx, 'service', s)));
     })),
-    live(car.services).length ? null : h('p', { class: 'small' }, 'Nothing on the schedule. Add from the recommended list below, or add your own.'),
-    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editService(ctx) }, '+ Add your own'),
+    live(car.services).length ? null : h('p', { class: 'small' }, 'Nothing on the schedule yet. Tap + Add item to pick from recommended maintenance.'),
+    h('div', { class: 'btnrow' }, h('button', { onclick: () => openAddItem(ctx) }, '+ Add item'),
+      h('button', { class: 'ghost', onclick: () => editService(ctx) }, '+ Add your own'),
       h('button', { class: 'ghost', onclick: () => ctx.openEntryForm('maintenance', { pastService: true }) }, '+ Add past service'))));
-
-  const recs = notOnSchedule(car);
-  main.append(h('section', { class: 'box', id: 'recommended' }, h('h2', {}, 'Recommended schedules'),
-    h('p', { class: 'small' }, 'Typical intervals for most cars. Tap + to add one to this car’s schedule, then tap it to adjust. Your owner’s manual is the final word.'),
-    recs.length ? PRIORITIES.filter(p => recs.some(r => r.priority === p)).map(p => h('div', { class: 'grp' },
-      h('div', { class: 'grp-h p-' + p }, PRIORITY_LABEL[p]),
-      h('div', { class: 'list' }, recs.filter(r => r.priority === p).map(r => h('div', { class: 'entry' },
-        h('span', {}, r.item, h('small', {}, `every ${[r.everyMiles ? r.everyMiles.toLocaleString() + ' mi' : '', r.everyMonths ? r.everyMonths + ' mo' : ''].filter(Boolean).join(' / ')}`), h('small', {}, r.why)),
-        h('span', { class: 'amt' }, h('button', { class: 'ghost mini pm', 'aria-label': `Add ${r.item} to the schedule`, onclick: () => {
-          ctx.commit(addItem(structuredClone(car), r, { today: ctx.today(), now: ctx.now(), by: ctx.state.device.nickname || 'Me' })); toast(`${r.item} added. Use “Log last” to say when it was last done.`);
-        } }, '+'))))))) : h('p', { class: 'small' }, 'Every recommended item is on this car’s schedule.')));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Bills'),
     h('p', { class: 'small' }, 'Insurance, registration, tags, inspection and emissions. Mandatory bills always count toward set-aside.'),
