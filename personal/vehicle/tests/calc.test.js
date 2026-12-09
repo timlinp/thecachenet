@@ -433,3 +433,40 @@ test('set-aside and Due this week show what is still due on a partly paid bill',
   eq([it.amount, it.stillDue, it.note], [350, 50, '$50.00 still due']);
   eq(setAside(loanCar(), TODAY).find(i => i.kind === 'carpayment').stillDue, undefined);
 });
+
+// Before-payday warning (0.9.0). TODAY is Wed 2026-12-09; payday Fri 2026-12-11.
+const FRI = { pay: { every: 'week', start: '2026-12-11' } };
+const dueCar = (nextDue, amount = 350) => { const c = bare(); c.bills.push({ id: 'L', kind: 'carpayment', label: 'Car payment', amount, repeat: 'monthly', nextDue, include: true }); return c; };
+
+test('steady mode warns when a bill is due before payday', () => {
+  const w = C.paydayWarnings(dueCar('2026-12-10'), TODAY, C.budgetOf(FRI, TODAY));
+  eq(w.map(x => [x.key, x.amount, x.text]), [['payday:L|2026-12-10', 350, 'Car payment $350.00 due Thu, Dec 10, before payday Fri, Dec 11.']]);
+});
+
+test('no warning without a payday set, or when due on or after payday', () => {
+  eq(C.paydayWarnings(dueCar('2026-12-10'), TODAY, C.budgetOf({}, TODAY)), []);
+  eq(C.paydayWarnings(dueCar('2026-12-12'), TODAY, C.budgetOf(FRI, TODAY)), []);
+  const c = dueCar('2026-12-10'); c.bills[0].kind = 'other';
+  eq(C.paydayWarnings(c, TODAY, C.budgetOf(FRI, TODAY)), [], 'only mandatory bills');
+});
+
+test('due today with payday later warns; due on payday does not', () => {
+  eq(C.paydayWarnings(dueCar(TODAY), TODAY, C.budgetOf(FRI, TODAY)).length, 1);
+  eq(C.paydayWarnings(dueCar('2026-12-11'), TODAY, C.budgetOf(FRI, TODAY)).length, 0);
+});
+
+test('jar mode warns only when the jar is short, and says by how much', () => {
+  const jars = { ...FRI, method: 'jars' }, b = C.budgetOf(jars, TODAY);
+  const c = dueCar('2026-12-10'); saving(c, '2026-12-05', { 'bill:L': 300 });
+  const w = C.paydayWarnings(c, TODAY, b, C.jarPlan(c, TODAY, b));
+  eq([w.length, w[0].short], [1, 50]);
+  ok(w[0].text.includes('Jar has $300.00, short $50.00'), w[0].text);
+  const full = dueCar('2026-12-10'); saving(full, '2026-12-05', { 'bill:L': 350 });
+  eq(C.paydayWarnings(full, TODAY, b, C.jarPlan(full, TODAY, b)), []);
+});
+
+test('a partly paid bill warns for what is still due', () => {
+  const c = dueCar('2026-12-10');
+  c.entries.push(newEntry('carpayment', { date: TODAY, amount: 300, billId: 'L', forDue: '2026-12-10', partial: true }, 'Pat', NOW));
+  eq(C.paydayWarnings(c, TODAY, C.budgetOf(FRI, TODAY)).map(x => x.amount), [50]);
+});

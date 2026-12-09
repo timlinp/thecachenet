@@ -358,3 +358,27 @@ export function allocate(amount, plan) {
   if (left > 0) got.buffer = left;
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v / 100]));
 }
+
+// Before-payday warning: a mandatory bill due before the next payday, with money still owed on it.
+// Steady mode always warns; jar mode warns only when that bill's jar can't cover it.
+const usd = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+const shortDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+export function paydayWarnings(car, today, budget, plan = null) {
+  if (!budget?.paydaySet) return [];
+  const payday = nextPayday(budget, today), out = [];
+  for (const b of live(car.bills || [])) {
+    if (!MANDATORY_KINDS.includes(b.kind) || !b.nextDue || b.nextDue < today || b.nextDue >= payday) continue;
+    const { stillDue } = billStatus(car, b);
+    if (!(stillDue > 0)) continue;
+    const label = b.label || b.kind;
+    let text = `${label} ${usd(stillDue)} due ${shortDay(b.nextDue)}, before payday ${shortDay(payday)}.`, short = stillDue;
+    if (plan) {
+      const balance = plan.items.find(i => i.key === 'bill:' + b.id)?.balance || 0;
+      if (balance >= stillDue) continue;
+      short = Math.round((stillDue - balance) * 100) / 100;
+      text += ` Jar has ${usd(balance)}, short ${usd(short)}.`;
+    }
+    out.push({ key: `payday:${b.id}|${b.nextDue}`, billId: b.id, kind: b.kind, lender: b.lender, label, amount: stillDue, dueDate: b.nextDue, short, text });
+  }
+  return out;
+}

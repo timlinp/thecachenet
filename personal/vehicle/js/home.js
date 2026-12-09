@@ -1,5 +1,6 @@
 // Home: alert bar, Quick Fuel, actual vs suggested weekly, set-aside breakdown, due this week, projections.
-import { summary, alerts, fuelStats, budgetOf, paycheckWeeks, nextPayday, jarPlan, allocate } from './calc.js';
+import { summary, alerts, fuelStats, budgetOf, paycheckWeeks, nextPayday, jarPlan, allocate, paydayWarnings } from './calc.js';
+import { tipBeforePayday } from './tips.js';
 import { openBudgetSettings } from './budget.js';
 import { PRIORITIES, newEntry } from './model.js';
 import { h, money, field, openSheet, closeSheet, toast } from './ui.js';
@@ -54,7 +55,17 @@ const PRIORITY_HINT = { mandatory: 'required to drive', safety: 'unsafe to skip'
 export function renderHome(main, ctx) {
   const { state } = ctx, car = state.car, today = ctx.today();
   const s = summary(car, today);
-  const al = alerts(car, today, state.device.dismissed || {});
+  const budget = budgetOf(state.device, today), dismissed = state.device.dismissed || {};
+  const warns = paydayWarnings(car, today, budget, budget.method === 'jars' ? jarPlan(car, today, budget) : null).filter(w => dismissed[w.key] === undefined);
+  // A bill with a before-payday warning doesn't also get the plain "due" alert.
+  const al = alerts(car, today, dismissed).filter(a => !warns.some(w => a.key === 'bill:' + w.billId));
+
+  if (warns.length) main.append(h('div', { class: 'alerts', role: 'status' }, warns.map(w =>
+    h('div', { class: 'alert p-mandatory' }, h('span', { class: 'bang', 'aria-hidden': 'true' }, '!'),
+      h('span', {}, w.text, state.device.tips === false ? null : h('small', {}, ' ' + tipBeforePayday(w))),
+      h('button', { class: 'icon', 'aria-label': 'Dismiss: ' + w.text, onclick: () => {
+        ctx.setDevice({ dismissed: { ...dismissed, [w.key]: w.dueDate } }); ctx.render();
+      } }, '×')))));
 
   if (al.length) main.append(h('div', { class: 'alerts', role: 'status' }, al.map(a =>
     h('div', { class: 'alert p-' + a.priority }, h('span', { class: 'bang', 'aria-hidden': 'true' }, '!'), h('span', {}, a.text),
