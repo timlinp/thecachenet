@@ -97,3 +97,45 @@ test('a projection started mid-December still shows 5 twelve-month rows', () => 
   eq(p.years.map(y => y.until), ['2026-12-09', '2027-12-09', '2028-12-09', '2029-12-09', '2030-12-09']);
   ok(p.years.every(y => y.miles > 20000), 'every row is a full year of driving');
 });
+
+// Final review fixes.
+test('an overdue months-only service is charged once, then yearly', () => {
+  const mk = withSvc => {
+    const c = newCar({ name: 'O', by: 'Pat', now: NOW });
+    c.bills.push({ id: 'I', kind: 'insurance', label: 'Insurance', amount: 150, repeat: 'monthly', nextDue: '2026-01-01', include: true });
+    if (withSvc) {
+      c.services.push({ id: 'S', item: 'Coolant', priority: 'needed', everyMonths: 12, estimate: 100, include: true });
+      add(c, 'maintenance', { date: '2022-01-01', amount: 0, serviceId: 'S', item: 'Coolant', priority: 'needed' });
+    }
+    return c;
+  };
+  near(C.project(mk(true), T).mid - C.project(mk(false), T).mid, 500, 0.01);
+});
+
+test('an overdue miles-only service is charged once, then every interval', () => {
+  const mk = withSvc => {
+    const c = steady(50000);
+    if (withSvc) {
+      c.services.push({ id: 'S', item: 'Belt', priority: 'needed', everyMiles: 5000, estimate: 100, include: true });
+      add(c, 'maintenance', { date: '2020-01-01', odometer: 20000, amount: 0, serviceId: 'S', item: 'Belt', priority: 'needed' });
+    }
+    return c;
+  };
+  near(C.project(mk(true), T, { years: 2 }).mid - C.project(mk(false), T, { years: 2 }).mid, 900, 0.01);
+});
+
+const cashOnly = () => {
+  const c = newCar({ name: 'Cash', by: 'Pat', now: NOW });
+  for (let i = 0; i < 8; i++) add(c, 'fuel', { date: C.addDays('2025-11-03', i * 7), amount: 40, tripMiles: 420 });
+  return c;
+};
+
+test('fill-ups without gallons still project gas', () => {
+  const p = C.project(cashOnly(), T);
+  eq(p.noFuelYet, false);
+  ok(p.years.every(y => y.gas > 1900), p.years.map(y => Math.round(y.gas)).join());
+});
+
+test('no odometer reading means no life-of-the-car projection', () => {
+  eq(C.project(cashOnly(), T, { toMiles: 200000 }).years.length, 0);
+});

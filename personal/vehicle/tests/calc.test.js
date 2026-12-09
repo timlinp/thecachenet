@@ -567,3 +567,18 @@ test('weekly breakdown sums its parts', () => {
   near(w.total, w.payment + w.insurance + w.gas + w.upkeep + w.other, 0.001);
   near(w.perMonth, w.total * 52 / 12, 0.001);
 });
+
+test('a one-time bill payment still counts in avg actual', () => {
+  const c = billCar();
+  add(c, 'registration', { date: '2025-12-10', amount: 150, billId: 'GONE', forDue: '2025-12-10' });
+  near(weekly(c, DEC31).avgActual, 40 + 150 / 8 + 350 * 12 / 52 + 150 * 12 / 52, 0.05);
+});
+
+test('spent so far ignores $0 "last done" entries with guessed dates', () => {
+  const c = billCar();
+  add(c, 'maintenance', { date: '2020-06-01', odometer: 1000, amount: 0, item: 'Timing belt' });
+  add(c, 'fuel', { date: '2025-12-01', odometer: 50000, amount: 0.01, gallons: 1 });
+  add(c, 'fuel', { date: '2025-12-15', odometer: 50400, amount: 0.01, gallons: 1 });
+  const s = C.spentSoFar(c, DEC31);
+  eq([s.since, s.miles], ['2025-01-01', 400]);
+});

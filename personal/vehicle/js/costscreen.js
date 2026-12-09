@@ -12,6 +12,7 @@ export const COST_TEXT = {
   noFuelYet: 'Gas shows once you’ve logged a few fill-ups.',
   noSpending: 'Nothing logged yet.',
   highMileage: 'Past 150,000 mi, most cars also need repairs like a water pump, shocks and struts or an alternator. The high end of the range allows for that.',
+  needOdometer: 'Log an odometer reading with a fill-up to see the cost to the end of the car’s life.',
   pastLife: 'This car is already past its expected life. Every mile from here is extra; the next-5-years view still applies.',
   gas: 'Gas price: from the lowest to the highest you paid in the last year.',
   miles: 'Miles driven: from your slowest to your busiest 4 weeks lately.',
@@ -67,13 +68,13 @@ export function openCostSheet(ctx) {
     five.payoff && five.payoff.date <= five.endDate
       ? small(`Car payments end ${nice(five.payoff.date)}. After that, about ${whole(five.payoff.weeklyAfter)} a week.`) : null));
 
-  const life = lifeOf(car), odo = latestOdometer(car) || 0;
+  const life = lifeOf(car), odo0 = latestOdometer(car), odo = odo0 || 0;
   const lifeLines = [life.low, life.high].filter((m, i, a) => a.indexOf(m) === i && m > odo).map(m => {
     const p = project(car, today, { toMiles: m }), driven = p.endMiles - odo;
     if (!p.years.length) return small(`To ${miles(m)} mi: needs a few odometer readings first.`);
     return line(`To ${miles(m)} mi (about ${monthYear(p.endDate)})`, `${whole(p.mid)}${driven > 0 ? ' · ' + cents(p.mid / driven) + ' a mile' : ''}`);
   });
-  out.push(box('Life of the car', ...(lifeLines.length ? lifeLines : [small(COST_TEXT.pastLife)]), small(COST_TEXT.highMileage)));
+  out.push(box('Life of the car', ...(odo0 == null ? [small(COST_TEXT.needOdometer)] : lifeLines.length ? lifeLines : [small(COST_TEXT.pastLife)]), small(COST_TEXT.highMileage)));
 
   const pm = (lo, hi, f) => `${f(lo)} – ${f(hi)}`;
   out.push(box('What could move these numbers',

@@ -33,8 +33,7 @@ export function weekly(car, today) {
   const entries = paid(car);
   // Recurring bills count at their weekly share, not in whichever week they happened to be paid.
   const recurring = live(car.bills || []).filter(isRecurring);
-  const billKinds = new Set(recurring.map(b => b.kind).filter(k => k !== 'other'));
-  const isBillPayment = e => !!e.billId || billKinds.has(e.kind);
+  const isBillPayment = e => recurring.some(b => e.billId === b.id || (b.kind !== 'other' && !e.billId && e.kind === b.kind));
   for (const e of entries) {
     if (!e.date || e.date < start || e.date >= end) continue;
     const i = Math.floor(daysBetween(start, e.date) / 7);
@@ -428,11 +427,12 @@ export function loanTotals(bill, car) {
 
 /** What's actually been spent on the car since the first entry. */
 export function spentSoFar(car, today) {
-  const entries = paid(car).filter(e => e.date && e.date <= today);
+  // Only real spending sets the start: $0 "last done" entries often carry guessed dates.
+  const entries = paid(car).filter(e => e.date && e.date <= today && Number(e.amount) > 0);
   const total = round2(entries.reduce((s, e) => s + (Number(e.amount) || 0), 0));
   const since = entries.map(e => e.date).sort()[0] || null;
   const months = since ? Math.max(1, daysBetween(since, today) / (365 / 12)) : 1;
-  const r = readings(car), miles = r.length >= 2 ? Math.max(0, Math.max(...r.map(x => x.odo)) - Math.min(...r.map(x => x.odo))) : 0;
+  const r = readings({ entries: entries }), miles = r.length >= 2 ? Math.max(0, Math.max(...r.map(x => x.odo)) - Math.min(...r.map(x => x.odo))) : 0;
   return { total, since, months, perMonth: total / months, miles, perMile: miles > 0 ? total / miles : null };
 }
 
@@ -466,7 +466,7 @@ export function project(car, today, { years = 5, toMiles = null } = {}) {
   const yearFills = fills.filter(e => daysBetween(e.date, today) <= 365), useFills = yearFills.length ? yearFills : fills;
   const gal = useFills.reduce((s, e) => s + Number(e.gallons), 0);
   const avgPrice = gal > 0 ? useFills.reduce((s, e) => s + Number(e.amount), 0) / gal : null;
-  const noFuelYet = fills.length === 0;
+  const noFuelYet = !live(car.entries).some(e => e.kind === 'fuel' && Number(e.amount) > 0 && e.date && e.date <= today);
   const gasPerWeek = noFuelYet ? 0 : fs.mpg && mpw && avgPrice ? mpw / fs.mpg * avgPrice : weekly(car, today).fuelAvg;
   const latest = latestReading(car);
   let odo = latest ? latest.odo : 0;
@@ -487,7 +487,7 @@ export function project(car, today, { years = 5, toMiles = null } = {}) {
 
   const byYear = new Map(), tot = { gas: 0, bills: 0, upkeep: 0, upkeepHigh: 0 };
   let d = today, endDate = today, weeks = 0;
-  const stop = () => (toMiles ? odo >= toMiles || !mpw : d >= end) || weeks > 52 * 40;
+  const stop = () => (toMiles ? !latest || odo >= toMiles || !mpw : d >= end) || weeks > 52 * 40;
   while (!stop()) {
     const next = addDays(d, 7);
     let frac = 1;
@@ -514,8 +514,8 @@ export function project(car, today, { years = 5, toMiles = null } = {}) {
       const byTime = timeDue && timeDue < until;
       if (!byMiles && !byTime) continue;
       wkUpkeep += x.est;
-      if (byMiles && (!byTime || x.lastOdo + miles <= odo + mpw * Math.max(0, daysBetween(d, timeDue)) / 7)) { x.lastOdo += miles; x.lastDate = d; }
-      else { x.lastDate = timeDue; x.lastOdo = odo + mpw * Math.max(0, daysBetween(d, timeDue)) / 7; }
+      if (byMiles && (!byTime || x.lastOdo + miles <= odo + mpw * Math.max(0, daysBetween(d, timeDue)) / 7)) { x.lastOdo = Math.max(x.lastOdo + miles, odo); x.lastDate = d; }
+      else { x.lastDate = timeDue > d ? timeDue : d; x.lastOdo = odo + mpw * Math.max(0, daysBetween(d, timeDue)) / 7; }
     }
     for (const x of deferred) if (x.when >= d && x.when < until) wkUpkeep += x.amount;
     y.upkeep += wkUpkeep;
