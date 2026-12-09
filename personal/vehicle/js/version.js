@@ -2,6 +2,15 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.8.0', date: '2026-12-09',
+    changes: [
+      'Savings jars: choose it in ⚙ Pay & saving if your paychecks are tight or change from week to week.',
+      'Each payday tap Set aside… and enter whatever you put aside ($20 one time, $3 the next). The app splits it: mandatory first, then safety, needed, comfort, soonest due first.',
+      'Home shows what each jar holds ("jar $60 of $250", or covered). Paying for an item takes it out of its jar.',
+      'Set-aside money appears in History as "Set aside" and is never counted as spending.',
+    ],
+  },
+  {
     version: '0.7.0', date: '2026-12-09',
     changes: [
       'Engine type per car (gas, diesel, hybrid, electric), set when adding a car or in Car settings.',

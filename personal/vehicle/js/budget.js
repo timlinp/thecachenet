@@ -3,7 +3,7 @@
 import { budgetOf } from './calc.js';
 import { h, field, openSheet, closeSheet, toast } from './ui.js';
 
-export const JARS_READY = false; // switched on when the savings-jar screens ship (0.8.0)
+export const JARS_READY = true;
 
 export function openBudgetSettings(ctx) {
   const b = budgetOf(ctx.state.device, ctx.today());

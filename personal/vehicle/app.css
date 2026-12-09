@@ -131,3 +131,4 @@ button.pm { min-width: 2rem; font-weight: 700; margin-left: .4rem; }
 .choice { display: flex; gap: .6rem; align-items: flex-start; padding: .35rem 0; }
 .choice small { display: block; }
 .choice.off { opacity: .55; }
+.item .amt.ok { color: var(--green, #7bd88f); }
