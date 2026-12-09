@@ -4,7 +4,9 @@ import { carToFiles, filesToCars, safeName, FORMAT, VERSION, MONTHLY_KINDS, MAIN
 export const BUNDLE_FORMAT = 'thecache.vehicle.bundle';
 
 export function qrPayload(car, nickname) {
-  return JSON.stringify({ t: 'tc-car', v: 1, id: car.carId, n: car.name, by: nickname || '' });
+  // Escape non-ASCII as \uXXXX so QR byte encoders (Latin-1) can never garble names like "Café".
+  return JSON.stringify({ t: 'tc-car', v: 1, id: car.carId, n: car.name, by: nickname || '' })
+    .replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 export function parseQr(text) {

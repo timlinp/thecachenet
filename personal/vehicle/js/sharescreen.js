@@ -2,8 +2,9 @@
 import { newCar, mergeCars } from './model.js';
 import { qrPayload, parseQr, makeBundle, parseImport, adoptCarId } from './share.js';
 import { h, field, openSheet, closeSheet, toast } from './ui.js';
+import { renderQr } from './qr.js';
 
-let qrRender = null; // set by the vendored QR library loader, if present
+let qrRender = renderQr; // vendored qrcode-generator; falls back to the text code if it throws
 export function setQrRenderer(fn) { qrRender = fn; }
 
 export function downloadText(filename, text, type = 'application/json') {
