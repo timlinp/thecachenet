@@ -107,3 +107,10 @@ test('saving entries survive a bundle round-trip', () => {
   const s = back.cars[0].entries.find(e => e.kind === 'saving');
   eq([s.amount, s.alloc], [20, { buffer: 20 }]);
 });
+
+test('merge keeps two partial payments for the same due date', () => {
+  const [a, b] = pair();
+  a.entries.push(newEntry('carpayment', { date: '2026-12-09', amount: 100, billId: 'L', forDue: '2026-12-15', partial: true }, 'Pat', T2));
+  b.entries.push(newEntry('carpayment', { date: '2026-12-09', amount: 100, billId: 'L', forDue: '2026-12-15', partial: true }, 'Sam', T3));
+  eq(live(mergeCars(a, b).entries).filter(e => e.billId === 'L').length, 2);
+});

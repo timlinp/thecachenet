@@ -133,7 +133,30 @@ export function settleBill(bills, billId, forDue, now) {
   return upsert(bills, { ...b, nextDue: laterDue(b, nextDueAfter(b, forDue)) }, now);
 }
 
-export const REPEATS = ['weekly', '2weeks', 'monthly', 'yearly', 'none', 'custom'];
+const cents = x => Math.round((Number(x) || 0) * 100);
+const paidToward = (car, billId, forDue, skipId) => live(car.entries || []).filter(e => e.billId === billId && e.forDue === forDue && e.id !== skipId)
+  .reduce((s, e) => s + cents(e.amount), 0);
+
+/** What's been paid toward a bill's current due date, and what's still due. */
+export function billStatus(car, bill) {
+  const paid = paidToward(car, bill.id, bill.nextDue);
+  return { forDue: bill.nextDue, paidSoFar: paid / 100, stillDue: Math.max(0, cents(bill.amount) - paid) / 100 };
+}
+
+/** Record a new payment toward a bill. Less than what's still due: kept as partial, the due date
+ *  stays. Enough (or more): the bill settles exactly once. Returns the extra and what's still due. */
+export function applyBillPayment(car, billId, forDue, entry, now) {
+  const b = (car.bills || []).find(x => x.id === billId && !x.deleted);
+  const before = paidToward(car, billId, forDue, entry.id), due = b ? cents(b.amount) : 0, after = before + cents(entry.amount);
+  const partial = !!b && after < due;
+  const e = { ...entry };
+  if (partial) e.partial = true; else delete e.partial;
+  let out = { ...car, entries: upsert(car.entries || [], e, now) };
+  if (b && !partial && before < due) out = { ...out, bills: settleBill(out.bills, billId, forDue, now) };
+  return { car: out, extra: b ? Math.max(0, after - Math.max(due, before)) / 100 : 0, stillDue: partial ? (due - after) / 100 : 0 };
+}
+
+export const REPEATS =['weekly', '2weeks', 'monthly', 'yearly', 'none', 'custom'];
 export const isRecurring = bill => ['weekly', '2weeks', 'monthly', 'yearly', 'custom'].includes(bill.repeat);
 export function everyOf(bill) {
   const n = Math.round(Number(bill.every?.n));
@@ -196,6 +219,12 @@ export function setAside(car, today) {
     const perWeek = billWeekly(b, today);
     items.push({ key: 'bill:' + b.id, source: 'bill', ref: b.id, kind: b.kind, label: b.label || b.kind, priority, amount, dueDate: b.nextDue || null,
       perWeek, include: includeFor(priority, b.include), locked: priority === 'mandatory', note: b.nextDue && b.nextDue < today ? 'overdue' : '', anchor: b.nextDue || '' });
+    const st = billStatus(car, b);
+    if (st.paidSoFar > 0 && st.stillDue > 0) {
+      const it = items.at(-1);
+      it.stillDue = st.stillDue;
+      if (!it.note) it.note = `$${st.stillDue.toFixed(2)} still due`;
+    }
   }
   const mpw = milesPerWeek(car);
   for (const s of live(car.services || [])) {

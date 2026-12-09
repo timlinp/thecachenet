@@ -109,11 +109,12 @@ export function mergeCars(local, incoming) {
   let entries = unionById(local.entries, incoming.entries);
   const best = new Map();
   for (const e of entries) {
-    if (e.deleted || !e.billId || !e.forDue) continue;
+    if (e.deleted || !e.billId || !e.forDue || e.partial) continue;
     const k = e.billId + '|' + e.forDue, cur = best.get(k);
     if (!cur || (e.updatedAt + e.id) > (cur.updatedAt + cur.id)) best.set(k, e);
   }
-  entries = entries.filter(e => e.deleted || !e.billId || !e.forDue || best.get(e.billId + '|' + e.forDue) === e);
+  // A full payment logged on two phones counts once; partial payments are each real money, so all stay.
+  entries = entries.filter(e => e.deleted || !e.billId || !e.forDue || e.partial || best.get(e.billId + '|' + e.forDue) === e);
   return {
     ...local,
     name: renamed ? incoming.name : local.name,

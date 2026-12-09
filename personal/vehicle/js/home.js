@@ -93,8 +93,8 @@ export function renderHome(main, ctx) {
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Due this week'),
     s.dueThisWeek.length ? s.dueThisWeek.map(i => h('label', { class: 'item' },
       h('input', { type: 'checkbox', onchange: e => { e.target.checked = false; ctx.payItem ? ctx.payItem(i) : ctx.openEntryForm(i.kind); } }),
-      h('span', { class: 'what' }, i.label, h('small', {}, (i.note === 'overdue' ? 'overdue · ' : 'due ') + (i.dueDate || ''))),
-      h('span', { class: 'amt' }, money(i.amount)))) : h('p', { class: 'small' }, 'Nothing due in the next 7 days.')));
+      h('span', { class: 'what' }, i.label, h('small', {}, (i.note === 'overdue' ? 'overdue · ' : 'due ') + (i.dueDate || '') + (i.stillDue ? ` · ${money(i.stillDue)} still due` : ''))),
+      h('span', { class: 'amt' }, money(i.stillDue ?? i.amount)))) : h('p', { class: 'small' }, 'Nothing due in the next 7 days.')));
 
   const f = fuelStats(car);
   const proj = (label, sug, act) => h('tr', {}, h('th', {}, label), h('td', {}, money(sug)), h('td', {}, s.enoughData ? money(act) : 'need more data'));

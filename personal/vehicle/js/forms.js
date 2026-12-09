@@ -1,6 +1,6 @@
 // Entry forms for every kind, plus paying a due item. Saves through ctx.commit.
 import { newEntry, upsert, remove, uid, PRIORITIES } from './model.js';
-import { validateEntry, nextDueAfter, addMonths, MANDATORY_KINDS, settleBill, laterDue } from './calc.js';
+import { validateEntry, nextDueAfter, addMonths, MANDATORY_KINDS, laterDue, applyBillPayment, billStatus } from './calc.js';
 import { h, field, openSheet, closeSheet, toast, money } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 
@@ -139,9 +139,14 @@ export function openEntryForm(ctx, kind, opts = {}) {
     if (extraSave) extraSave(car, entry);
     // Paperwork sets its own next due from the form; everything else paid from the list is settled here
     // (monthly/yearly roll forward, never backwards; one-time bills are cleared).
-    if (opts.billId && !e0.id && !PAPERWORK.includes(kind)) car.bills = settleBill(car.bills, opts.billId, opts.forDue, now);
+    // A new payment less than what's still due stays partial (the due date doesn't move); editing an old one never moves it.
+    let paid = null;
+    if (opts.billId && !e0.id && !PAPERWORK.includes(kind)) {
+      paid = applyBillPayment(car, opts.billId, opts.forDue, entry, now);
+      Object.assign(car, paid.car);
+    }
     if (opts.onSave) opts.onSave(car, entry, now);
-    if (ctx.commit(car)) toast(`${KIND_LABEL[kind]} saved.`);
+    if (ctx.commit(car)) toast(paid?.stillDue ? `${KIND_LABEL[kind]} saved: ${money(paid.stillDue)} still due.` : `${KIND_LABEL[kind]} saved.`);
     if (addAnother) openEntryForm(ctx, kind, { ...opts, entry: undefined, prefill: { serviceId: undefined } });
     else closeSheet();
   };
@@ -168,7 +173,8 @@ export function payItem(ctx, item) {
   const b = car.bills.find(x => x.id === item.ref);
   if (!b) return;
   const kind = MANDATORY_KINDS.includes(b.kind) ? b.kind : 'other';
-  openEntryForm(ctx, kind, { billId: b.id, forDue: b.nextDue, prefill: { amount: b.amount, policyAmount: b.policyAmount, carsOnPolicy: b.carsOnPolicy, item: b.label } });
+  const { paidSoFar, stillDue } = billStatus(car, b);
+  openEntryForm(ctx, kind, { billId: b.id, forDue: b.nextDue, prefill: { amount: paidSoFar > 0 ? stillDue : b.amount, policyAmount: b.policyAmount, carsOnPolicy: b.carsOnPolicy, item: b.label } });
 }
 
 export function markDone(ctx, deferredEntry) {

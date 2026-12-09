@@ -395,3 +395,41 @@ test('a car payment bill is always included in set-aside', () => {
   eq([it.include, it.priority], [true, 'mandatory']);
   near(it.perWeek, 350 * 12 / 52);
 });
+
+// Partial payments and paying more (0.9.0).
+const loanCar = () => { const c = bare(); c.bills.push(bill('carpayment', 350, 'monthly', '2026-12-15', { include: true })); return c; };
+const LOAN = 'carpayment2026-12-15';
+const payment = (amount, forDue = '2026-12-15') => newEntry('carpayment', { date: TODAY, amount, billId: LOAN, forDue }, 'Pat', NOW);
+
+test('billStatus sums payments toward the current due date', () => {
+  const c = loanCar();
+  c.entries.push(payment(300), payment(80, '2026-11-15'));
+  eq(C.billStatus(c, c.bills[0]), { forDue: '2026-12-15', paidSoFar: 300, stillDue: 50 });
+});
+
+test('two partial payments that add up settle once', () => {
+  let r = C.applyBillPayment(loanCar(), LOAN, '2026-12-15', payment(300), NOW);
+  eq([r.car.entries.at(-1).partial, r.car.bills[0].nextDue, r.stillDue, r.extra], [true, '2026-12-15', 50, 0]);
+  r = C.applyBillPayment(r.car, LOAN, '2026-12-15', payment(50), NOW);
+  eq([r.car.entries.at(-1).partial, r.car.bills[0].nextDue, r.stillDue], [undefined, '2027-01-15', 0]);
+  r = C.applyBillPayment(r.car, LOAN, '2026-12-15', payment(20), NOW);
+  eq([r.car.entries.length, r.car.bills[0].nextDue], [3, '2027-01-15'], 'a late extra payment does not roll the date again');
+});
+
+test('paying more settles and reports the extra', () => {
+  const r = C.applyBillPayment(loanCar(), LOAN, '2026-12-15', payment(400), NOW);
+  eq([r.car.bills[0].nextDue, r.extra, r.stillDue], ['2027-01-15', 50, 0]);
+});
+
+test('a payment already added to the car is not counted twice', () => {
+  const c = loanCar(), e = payment(300); c.entries.push(e);
+  const r = C.applyBillPayment(c, LOAN, '2026-12-15', e, NOW);
+  eq([r.car.entries.length, r.stillDue], [1, 50]);
+});
+
+test('set-aside and Due this week show what is still due on a partly paid bill', () => {
+  const c = loanCar(); c.entries.push(payment(300));
+  const it = setAside(c, TODAY).find(i => i.kind === 'carpayment');
+  eq([it.amount, it.stillDue, it.note], [350, 50, '$50.00 still due']);
+  eq(setAside(loanCar(), TODAY).find(i => i.kind === 'carpayment').stillDue, undefined);
+});
