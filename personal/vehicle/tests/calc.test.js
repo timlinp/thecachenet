@@ -363,3 +363,35 @@ test('repeatLabel reads naturally', () => {
   eq(C.repeatLabel(sched('custom', { n: 1, unit: 'months' })), 'Every month');
   eq(C.REPEATS, ['weekly', '2weeks', 'monthly', 'yearly', 'none', 'custom']);
 });
+
+// Car payments (0.9.0).
+test('paymentFor known case', () => {
+  eq(C.paymentFor({ price: 15000, apr: 9, termMonths: 60 }, 'monthly'), 311.38);
+});
+
+test('paymentFor other schedules and zero APR', () => {
+  ok(Math.abs(C.paymentFor({ price: 15000, apr: 9, termMonths: 60 }, '2weeks') - 143.48) <= 0.01, '2 weeks');
+  eq(C.paymentFor({ price: 12000, termMonths: 48 }, 'monthly'), 250);
+  eq(C.paymentFor({ price: 12000, down: 2000, termMonths: 48 }, 'monthly'), 208.33);
+  eq(C.periodsPerYear('custom', { n: 2, unit: 'weeks' }), 26);
+  eq(C.periodsPerYear('none'), null);
+});
+
+test('paymentFor returns null without enough to go on', () => {
+  eq(C.paymentFor({ apr: 9, termMonths: 60 }, 'monthly'), null);
+  eq(C.paymentFor({ price: 15000, apr: 9 }, 'monthly'), null);
+  eq(C.paymentFor({ price: 15000, down: 15000, termMonths: 60 }, 'monthly'), null);
+  eq(C.paymentFor({ price: 15000, termMonths: 60 }, 'none'), null);
+});
+
+test('car payment is a mandatory kind', () => {
+  ok(C.MANDATORY_KINDS.includes('carpayment'));
+});
+
+test('a car payment bill is always included in set-aside', () => {
+  const c = bare();
+  c.bills.push(bill('carpayment', 350, 'monthly', '2027-01-05', { include: false }));
+  const it = setAside(c, TODAY).find(i => i.kind === 'carpayment');
+  eq([it.include, it.priority], [true, 'mandatory']);
+  near(it.perWeek, 350 * 12 / 52);
+});

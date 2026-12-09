@@ -18,7 +18,7 @@ test('safeName replaces unsafe characters and trims spaces/dots', () => {
 });
 
 test('kind lists match spec', () => {
-  eq(MONTHLY_KINDS, ['fuel', 'insurance', 'subscription', 'other', 'saving']);
+  eq(MONTHLY_KINDS, ['fuel', 'insurance', 'subscription', 'other', 'saving', 'carpayment']);
   eq(MAINT_KINDS, ['maintenance', 'registration', 'tags', 'inspection', 'emissions', 'deferred']);
 });
 

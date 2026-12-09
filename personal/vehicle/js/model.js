@@ -2,7 +2,7 @@
 export const FORMAT = 'thecache.vehicle';
 export const VERSION = 2;
 // 'saving' = money set aside into savings jars; never counted as spending.
-export const MONTHLY_KINDS = ['fuel', 'insurance', 'subscription', 'other', 'saving'];
+export const MONTHLY_KINDS = ['fuel', 'insurance', 'subscription', 'other', 'saving', 'carpayment'];
 export const MAINT_KINDS = ['maintenance', 'registration', 'tags', 'inspection', 'emissions', 'deferred'];
 export const PRIORITIES = ['mandatory', 'safety', 'needed', 'comfort'];
 // A new car starts with just an oil change; everything else is added from the recommended

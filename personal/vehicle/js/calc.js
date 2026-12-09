@@ -2,7 +2,7 @@
 import { live, PRIORITIES, upsert, remove, powertrainOf } from "./model.js";
 import { typicalCost } from "./schedules.js";
 
-export const MANDATORY_KINDS = ['insurance', 'registration', 'tags', 'inspection', 'emissions'];
+export const MANDATORY_KINDS = ['carpayment', 'insurance', 'registration', 'tags', 'inspection', 'emissions'];
 const DAY = 86400000;
 const t = d => Date.parse(d + 'T12:00:00Z');
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -160,6 +160,22 @@ export function billWeekly(bill, today) {
     case 'custom': { const { n, unit } = everyOf(bill); return unit === 'weeks' ? amount / n : amount * 12 / (n * 52); }
     default: return amount / weeksUntil(bill.nextDue, today);
   }
+}
+
+/** Payments per year for a schedule; null for one-time. */
+export function periodsPerYear(repeat, every) {
+  if (repeat === 'custom') { const { n, unit } = everyOf({ every }); return unit === 'weeks' ? 52 / n : 12 / n; }
+  return { weekly: 52, '2weeks': 26, monthly: 12, yearly: 1 }[repeat] ?? null;
+}
+
+/** Loan payment from what the person knows. An estimate: their contract has the real number. */
+export function paymentFor({ price, down = 0, apr = 0, termMonths } = {}, repeat, every) {
+  const ppy = periodsPerYear(repeat, every);
+  const principal = (Number(price) || 0) - (Number(down) || 0);
+  if (!(Number(price) > 0) || !(Number(termMonths) > 0) || !ppy || principal <= 0) return null;
+  const n = Number(termMonths) * ppy / 12, r = (Number(apr) || 0) / 100 / ppy;
+  const pay = r > 0 ? principal * r / (1 - Math.pow(1 + r, -n)) : principal / n;
+  return Math.round(pay * 100) / 100;
 }
 
 export function repeatLabel(bill) {

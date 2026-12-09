@@ -1,6 +1,6 @@
 // Service screen: the service schedule, recurring bills, and car settings (rename / delete).
 import { live, upsert, remove, uid, PRIORITIES, POWERTRAINS, POWERTRAIN_LABEL, powertrainOf } from './model.js';
-import { serviceStatus, setAside, MANDATORY_KINDS, everyOf, repeatLabel } from './calc.js';
+import { serviceStatus, setAside, MANDATORY_KINDS, everyOf, repeatLabel, paymentFor } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 import { KIND_LABEL } from './forms.js';
@@ -129,6 +129,57 @@ function editBill(ctx, b = null) {
   openSheet(b ? 'Edit bill' : 'Add bill', form);
 }
 
+// Car payment: only the payment, how often and the next due date are needed. The loan details are
+// optional and only used to work out a payment someone doesn't know.
+function editCarPayment(ctx, b = null) {
+  const amt = num(b?.amount, { step: '0.01' });
+  const sched = scheduleFields(b, 'monthly', 'How often');
+  const next = h('input', { type: 'date', value: b?.nextDue || '' });
+  const lender = h('input', { value: b?.lender || '', maxLength: 60, placeholder: 'Optional, e.g. the finance company' });
+  const loan = b?.loan || {};
+  const price = num(loan.price, { step: '0.01' }), down = num(loan.down, { step: '0.01' });
+  const apr = num(loan.apr, { step: '0.01' }), term = num(loan.termMonths, { step: '1' });
+  const workErr = h('p', { class: 'small' });
+  const readLoan = () => {
+    const l = { price: nOrNull(price), down: nOrNull(down), apr: nOrNull(apr), termMonths: nOrNull(term) };
+    for (const k of Object.keys(l)) if (l[k] == null) delete l[k];
+    return Object.keys(l).length ? l : undefined;
+  };
+  const workOut = () => {
+    const s = sched.read();
+    const p = paymentFor(readLoan() || {}, s.repeat, s.every);
+    if (p == null) { workErr.textContent = s.repeat === 'none' ? 'Pick how often you pay to work it out.' : 'Need price and length to work it out.'; return; }
+    amt.value = p.toFixed(2);
+    workErr.textContent = `About ${money(p)} each payment. Estimate: your contract has the real number.`;
+  };
+  const err = h('p', { class: 'err', role: 'alert' });
+  const form = h('form', { class: 'form', onsubmit: e => {
+    e.preventDefault();
+    if (amt.value === '' || !(Number(amt.value) > 0)) { err.textContent = 'Enter the payment, or price, APR and length so we can work it out.'; return; }
+    if (!next.value) { err.textContent = 'Set the next due date.'; return; }
+    const car = structuredClone(ctx.state.car);
+    const bill = { id: b?.id || uid(), ...b, include: true, kind: 'carpayment', label: b?.label || 'Car payment', amount: Number(amt.value),
+      ...sched.read(), nextDue: next.value, lender: lender.value.trim() || undefined, loan: readLoan() };
+    for (const k of ['every', 'lender', 'loan']) if (bill[k] === undefined) delete bill[k];
+    car.bills = upsert(car.bills, bill, ctx.now());
+    closeSheet(); ctx.commit(car); toast('Car payment saved.');
+  } }, h('div', { class: 'grid2' }, field('Payment ($)', amt), sched.repeatField), sched.custom, field('Next due', next), field('Lender', lender),
+    h('details', { class: 'workout', open: false },
+      h('summary', {}, 'Don’t know the payment? Work it out'),
+      h('div', { class: 'grid2' }, field('Price ($)', price), field('Down payment ($)', down)),
+      h('div', { class: 'grid2' }, field('APR %', apr), field('Length (months)', term)),
+      h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'ghost', onclick: workOut }, 'Work it out')), workErr),
+    err,
+    h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
+      b ? h('button', { type: 'button', class: 'danger', onclick: () => {
+        if (!confirm('Remove the car payment? Past payments stay in history.')) return;
+        const car = structuredClone(ctx.state.car); car.bills = remove(car.bills, b.id, ctx.now()); closeSheet(); ctx.commit(car);
+      } }, 'Remove') : null));
+  openSheet(b ? 'Edit car payment' : 'Add car payment', form);
+}
+
+const openBill = (ctx, b) => (b.kind === 'carpayment' ? editCarPayment(ctx, b) : editBill(ctx, b));
+
 function editCar(ctx) {
   const car0 = ctx.state.car;
   const name = h('input', { value: car0.name, maxLength: 60 }), model = h('input', { value: car0.model || '', maxLength: 60 });
@@ -171,11 +222,11 @@ export function renderServices(main, ctx) {
       h('button', { class: 'ghost', onclick: () => ctx.openEntryForm('maintenance', { pastService: true }) }, '+ Add past service'))));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Bills'),
-    h('p', { class: 'small' }, 'Insurance, registration, tags, inspection and emissions. Mandatory bills always count toward set-aside.'),
-    h('div', { class: 'list' }, live(car.bills).length ? live(car.bills).map(b => h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editBill(ctx, b), onkeydown: e => { if (e.key === 'Enter') editBill(ctx, b); } },
+    h('p', { class: 'small' }, 'Car payment, insurance, registration, tags, inspection and emissions. Mandatory bills always count toward set-aside.'),
+    h('div', { class: 'list' }, live(car.bills).length ? live(car.bills).map(b => h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => openBill(ctx, b), onkeydown: e => { if (e.key === 'Enter') openBill(ctx, b); } },
       h('span', {}, b.label, h('small', {}, `${repeatLabel(b)} · next due ${b.nextDue || '—'}${MANDATORY_KINDS.includes(b.kind) ? ' · mandatory' : ''}`)),
       h('span', { class: 'amt' }, money(b.amount), minusButton(ctx, 'bill', b)))) : h('p', { class: 'small' }, 'No bills yet.')),
-    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editBill(ctx) }, '+ Add bill'))));
+    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editCarPayment(ctx) }, '+ Add car payment'), h('button', { class: 'ghost', onclick: () => editBill(ctx) }, '+ Add bill'))));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'This car'),
     h('div', { class: 'row-line' }, h('span', {}, car.name), h('span', { class: 'small' }, car.model || '')),
