@@ -104,3 +104,11 @@ test('powertrain is saved in the car file and merges with the newer rename', () 
   eq(M.mergeCars(c, { ...c, powertrain: 'diesel', nameUpdatedAt: T2 }).powertrain, 'diesel');
   eq(M.mergeCars(c, { ...c, powertrain: 'diesel', nameUpdatedAt: '2000-01-01T00:00:00.000Z' }).powertrain, 'hybrid');
 });
+
+test('expected life defaults to 200,000–250,000 mi and is saved with the car', () => {
+  eq(M.lifeOf({}), { low: 200000, high: 250000 });
+  eq(M.lifeOf({ lifeMiles: { low: 180000, high: 240000 } }), { low: 180000, high: 240000 });
+  eq(M.lifeOf({ lifeMiles: { low: 0, high: 5 } }), { low: 200000, high: 250000 });
+  const c = { ...newCar({ name: 'L', by: 'Pat', now: NOW }), lifeMiles: { low: 180000, high: 240000 } };
+  eq(filesToCars(carToFiles(c))[0].lifeMiles, { low: 180000, high: 240000 });
+});

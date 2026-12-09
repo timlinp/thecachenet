@@ -529,3 +529,41 @@ test('a bill paid twice still counts once; a never-paid bill counts nothing', ()
   c.bills.push({ id: 'X', kind: 'other', label: 'Parking', amount: 100, repeat: 'monthly', nextDue: '2025-12-20', include: true });
   near(weekly(c, DEC31).avgActual, 40 + 350 * 12 / 52 + 150 * 12 / 52, 0.05);
 });
+
+// Piece 2: loan totals, spending so far, weekly breakdown.
+const crvLoan = (logged = 11) => {
+  const c = bare();
+  const b = { id: 'L', kind: 'carpayment', label: 'Car payment', amount: 350, repeat: 'monthly', nextDue: '2026-01-01', include: true, loan: { down: 3000, apr: 9, termMonths: 60 } };
+  c.bills.push(b);
+  for (let i = 0; i < logged; i++) add(c, 'carpayment', { date: C.addMonths('2025-02-01', i), amount: 350, billId: 'L', forDue: C.addMonths('2025-02-01', i) });
+  return [b, c];
+};
+
+test('loan totals for the CR-V', () => {
+  const t = C.loanTotals(...crvLoan());
+  eq([t.total, t.paidCount, t.paid, t.leftCount, t.left, t.lastDate, t.allIn], [21000, 11, 3850, 49, 17150, '2030-01-01', 24000]);
+  near(t.borrowed, 16860.68, 0.01); near(t.interest, 4139.32, 0.01);
+});
+
+test('more payments logged than the loan length leaves none', () => {
+  const t = C.loanTotals(...crvLoan(61));
+  eq([t.leftCount, t.left, t.lastDate], [0, 0, null]);
+});
+
+test('no loan length means no loan totals', () => {
+  const [b, c] = crvLoan(); delete b.loan.termMonths;
+  eq(C.loanTotals(b, c), null);
+});
+
+test('spent so far adds every payment since the first entry', () => {
+  const s = C.spentSoFar(billCar(), DEC31);
+  eq([s.total, s.since, s.miles, s.perMile], [5970, '2025-01-01', 0, null]);
+  near(s.perMonth, 5970 / (364 / (365 / 12)), 0.01);
+});
+
+test('weekly breakdown sums its parts', () => {
+  const w = C.weeklyBreakdown(billCar(), DEC31);
+  near(w.payment, 350 * 12 / 52, 0.01); near(w.insurance, 150 * 12 / 52, 0.01); near(w.gas, 40, 0.01);
+  near(w.total, w.payment + w.insurance + w.gas + w.upkeep + w.other, 0.001);
+  near(w.perMonth, w.total * 52 / 12, 0.001);
+});

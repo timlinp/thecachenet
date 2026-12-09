@@ -14,7 +14,12 @@ export const POWERTRAINS = ['gas', 'diesel', 'hybrid', 'electric'];
 export const POWERTRAIN_LABEL = { gas: 'Gas', diesel: 'Diesel', hybrid: 'Hybrid', electric: 'Electric' };
 // Cars saved before 0.7.0 have no engine type: they count as gas.
 export const powertrainOf = car => (POWERTRAINS.includes(car?.powertrain) ? car.powertrain : 'gas');
-const CAR_FIELDS = ['carId', 'name', 'model', 'powertrain', 'nameUpdatedAt', 'drivers', 'units', 'currency', 'services', 'bills'];
+// Expected life of the car, for the life-span projection. Default 200,000–250,000 mi.
+export const lifeOf = car => {
+  const l = car?.lifeMiles, lo = Number(l?.low), hi = Number(l?.high);
+  return lo > 0 && hi >= lo ? { low: lo, high: hi } : { low: 200000, high: 250000 };
+};
+const CAR_FIELDS = ['carId', 'name', 'model', 'powertrain', 'nameUpdatedAt', 'drivers', 'units', 'currency', 'services', 'bills', 'lifeMiles'];
 
 export function uid() {
   const b = crypto.getRandomValues(new Uint8Array(8));
@@ -120,6 +125,7 @@ export function mergeCars(local, incoming) {
     name: renamed ? incoming.name : local.name,
     model: renamed ? incoming.model : local.model,
     powertrain: renamed ? incoming.powertrain ?? local.powertrain : local.powertrain,
+    lifeMiles: renamed ? incoming.lifeMiles ?? local.lifeMiles : local.lifeMiles,
     nameUpdatedAt: renamed ? incoming.nameUpdatedAt : local.nameUpdatedAt,
     drivers: [...new Set([...(local.drivers || []), ...(incoming.drivers || [])])],
     services: unionById(local.services, incoming.services),

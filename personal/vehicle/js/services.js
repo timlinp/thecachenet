@@ -1,5 +1,5 @@
 // Service screen: the service schedule, recurring bills, and car settings (rename / delete).
-import { live, upsert, remove, uid, PRIORITIES, POWERTRAINS, POWERTRAIN_LABEL, powertrainOf } from './model.js';
+import { live, upsert, remove, uid, PRIORITIES, POWERTRAINS, POWERTRAIN_LABEL, powertrainOf, lifeOf } from './model.js';
 import { serviceStatus, setAside, MANDATORY_KINDS, everyOf, repeatLabel, paymentFor } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
@@ -184,12 +184,19 @@ function editCar(ctx) {
   const car0 = ctx.state.car;
   const name = h('input', { value: car0.name, maxLength: 60 }), model = h('input', { value: car0.model || '', maxLength: 60 });
   const engine = engineSelect(powertrainOf(car0));
+  const life = lifeOf(car0);
+  const lifeLo = num(life.low, { step: '1000' }), lifeHi = num(life.high, { step: '1000' });
+  const err = h('p', { class: 'err', role: 'alert' });
   const form = h('form', { class: 'form', onsubmit: e => {
     e.preventDefault();
     if (!name.value.trim()) return;
-    const car = { ...structuredClone(car0), name: name.value.trim(), model: model.value.trim(), powertrain: engine.value, nameUpdatedAt: ctx.now() };
+    const lo = Number(lifeLo.value), hi = Number(lifeHi.value);
+    if (!(lo > 0) || !(hi >= lo)) { err.textContent = 'Enter two mileages, the first no bigger than the second.'; return; }
+    const car = { ...structuredClone(car0), name: name.value.trim(), model: model.value.trim(), powertrain: engine.value, lifeMiles: { low: lo, high: hi }, nameUpdatedAt: ctx.now() };
     closeSheet(); ctx.commit(car); toast('Car updated. Its files were renamed to match.');
   } }, field('Car name', name), field('Make / model', model), field('Engine', engine, 'Changing it never removes items already on the schedule.'),
+    h('div', { class: 'grid2' }, field('Expected life from (mi)', lifeLo), field('to (mi)', lifeHi)),
+    h('p', { class: 'small' }, 'Used for the life-of-the-car cost. Most cars last 200,000–250,000 mi with regular care.'), err,
     h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, 'Save'),
       h('button', { type: 'button', class: 'danger', onclick: () => {
         if (!confirm(`Delete ${car0.name} and all its records from this device? Download a backup first if you might want them. This can’t be undone.`)) return;

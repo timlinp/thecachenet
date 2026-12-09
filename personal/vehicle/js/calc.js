@@ -400,3 +400,56 @@ export function paydayWarnings(car, today, budget, plan = null) {
   }
   return out;
 }
+
+const round2 = x => Math.round(x * 100) / 100;
+
+/** The loan from start to finish. Null without a loan length. Borrowed is worked back from the
+ *  payments at the APR, so it's right even if the price typed in doesn't match the contract. */
+export function loanTotals(bill, car) {
+  const l = bill?.loan;
+  if (!(Number(l?.termMonths) > 0)) return null;
+  const payment = Number(bill.amount) || 0, ppy = periodsPerYear(bill.repeat, bill.every) || 12;
+  const termCount = Math.round(Number(l.termMonths) * ppy / 12);
+  const mine = live(car.entries || []).filter(e => e.billId === bill.id);
+  const paidCount = mine.filter(e => !e.partial).length;
+  const leftCount = Math.max(0, termCount - paidCount);
+  let lastDate = null;
+  if (leftCount > 0 && bill.nextDue) { lastDate = bill.nextDue; for (let i = 1; i < leftCount; i++) lastDate = nextDueAfter(bill, lastDate); }
+  const out = { payment, termCount, total: round2(payment * termCount), paidCount, paid: round2(mine.reduce((s, e) => s + (Number(e.amount) || 0), 0)),
+    leftCount, left: round2(payment * leftCount), lastDate };
+  if (l.apr != null && l.apr !== '') {
+    const r = Number(l.apr) / 100 / ppy;
+    out.borrowed = round2(r > 0 ? payment * (1 - Math.pow(1 + r, -termCount)) / r : payment * termCount);
+    out.interest = round2(out.total - out.borrowed);
+  }
+  out.allIn = round2(out.total + (Number(l.down) || 0));
+  return out;
+}
+
+/** What's actually been spent on the car since the first entry. */
+export function spentSoFar(car, today) {
+  const entries = paid(car).filter(e => e.date && e.date <= today);
+  const total = round2(entries.reduce((s, e) => s + (Number(e.amount) || 0), 0));
+  const since = entries.map(e => e.date).sort()[0] || null;
+  const months = since ? Math.max(1, daysBetween(since, today) / (365 / 12)) : 1;
+  const r = readings(car), miles = r.length >= 2 ? Math.max(0, Math.max(...r.map(x => x.odo)) - Math.min(...r.map(x => x.odo))) : 0;
+  return { total, since, months, perMonth: total / months, miles, perMile: miles > 0 ? total / miles : null };
+}
+
+/** This week's cost of the car, split the way people think about it. */
+export function weeklyBreakdown(car, today) {
+  const s = summary(car, today), inc = s.items.filter(i => i.include);
+  const sum = f => inc.filter(f).reduce((t, i) => t + i.perWeek, 0);
+  const out = {
+    payment: sum(i => i.source === 'bill' && i.kind === 'carpayment'),
+    insurance: sum(i => i.source === 'bill' && i.kind === 'insurance'),
+    gas: s.fuelAvg,
+    upkeep: sum(i => i.source === 'service' || i.source === 'deferred'),
+    other: sum(i => i.source === 'bill' && i.kind !== 'carpayment' && i.kind !== 'insurance'),
+  };
+  out.total = out.payment + out.insurance + out.gas + out.upkeep + out.other;
+  out.perMonth = out.total * 52 / 12;
+  const mpw = milesPerWeek(car);
+  out.perMile = mpw ? out.total / mpw : null;
+  return out;
+}
