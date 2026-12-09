@@ -3,6 +3,7 @@ import { newEntry, upsert, remove, uid, PRIORITIES } from './model.js';
 import { validateEntry, nextDueAfter, addMonths, MANDATORY_KINDS, laterDue, applyBillPayment, billStatus } from './calc.js';
 import { h, field, openSheet, closeSheet, toast, money } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
+import { showTip, tipOverpaid, tipShort } from './tips.js';
 
 export const KIND_LABEL = { fuel: 'Fuel', insurance: 'Insurance', maintenance: 'Maintenance', registration: 'Registration', tags: 'Tags',
   inspection: 'Inspection', emissions: 'Emissions', deferred: 'Deferred repair', subscription: 'Subscription', other: 'Other', saving: 'Set aside', carpayment: 'Car payment' };
@@ -149,6 +150,11 @@ export function openEntryForm(ctx, kind, opts = {}) {
     if (ctx.commit(car)) toast(paid?.stillDue ? `${KIND_LABEL[kind]} saved: ${money(paid.stillDue)} still due.` : `${KIND_LABEL[kind]} saved.`);
     if (addAnother) openEntryForm(ctx, kind, { ...opts, entry: undefined, prefill: { serviceId: undefined } });
     else closeSheet();
+    if (paid && (paid.extra > 0 || paid.stillDue > 0)) {
+      const b = ctx.state.car.bills.find(x => x.id === opts.billId) || {};
+      if (paid.extra > 0) showTip(ctx, 'You paid extra', tipOverpaid({ kind: b.kind, extra: paid.extra, amount: b.amount, lender: b.lender }));
+      else showTip(ctx, 'Still due', tipShort({ kind: b.kind, stillDue: paid.stillDue, dueDate: opts.forDue, lender: b.lender }));
+    }
   };
 
   const buttons = h('div', { class: 'btnrow' }, h('button', { type: 'submit' }, e0.id ? 'Save changes' : 'Save'),
