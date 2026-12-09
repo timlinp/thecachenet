@@ -7,7 +7,13 @@ import {
 
 const NOW = '2026-12-09T15:00:00.000Z';
 const TODAY = '2026-12-09';
-const mk = () => newCar({ name: 'Daily Driver', by: 'Pat', now: NOW });
+// Test car with the oil change every new car gets, plus two services added by hand.
+const mk = () => {
+  const c = newCar({ name: 'Daily Driver', by: 'Pat', now: NOW });
+  c.services.push({ id: 'tb', item: 'Timing belt', priority: 'needed', everyMiles: 50000, everyMonths: null, estimate: null, include: true, updatedAt: NOW },
+    { id: 'br', item: 'Brakes', priority: 'safety', everyMiles: 100000, everyMonths: null, estimate: null, include: true, updatedAt: NOW });
+  return c;
+};
 const add = (car, kind, f) => { const e = newEntry(kind, f, 'Pat', NOW); car.entries.push(e); return e; };
 const bill = (kind, amount, repeat, nextDue, extra = {}) => ({ id: kind + nextDue, kind, label: kind, amount, repeat, nextDue, ...extra });
 const svc = (car, item) => car.services.find(s => s.item === item);

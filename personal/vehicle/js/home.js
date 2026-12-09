@@ -2,6 +2,13 @@
 import { summary, alerts, fuelStats } from './calc.js';
 import { PRIORITIES } from './model.js';
 import { h, money } from './ui.js';
+import { minusButton } from './services.js';
+
+// Schedule items and bills can be taken off the car right from Home.
+function removable(ctx, car, i) {
+  const x = i.source === 'service' ? car.services.find(s => s.id === i.ref) : i.source === 'bill' ? car.bills.find(b => b.id === i.ref) : null;
+  return x ? minusButton(ctx, i.source, x) : null;
+}
 
 export const PRIORITY_LABEL = { mandatory: 'Mandatory', safety: 'Safety', needed: 'Needed', comfort: 'Comfort' };
 const PRIORITY_HINT = { mandatory: 'required to drive', safety: 'unsafe to skip', needed: 'keeps the car alive', comfort: 'nice to have' };
@@ -32,7 +39,8 @@ export function renderHome(main, ctx) {
         items.map(i => h('label', { class: 'item' + (i.include ? '' : ' off') },
           h('input', { type: 'checkbox', checked: i.include, disabled: i.locked, onchange: e => ctx.setInclude(i, e.target.checked) }),
           h('span', { class: 'what' }, i.label, h('small', {}, [i.amount ? money(i.amount) : '', i.dueDate ? 'by ' + i.dueDate : '', i.note].filter(Boolean).join(' · '))),
-          h('span', { class: 'amt' }, i.perWeek ? money(i.perWeek) + '/wk' : '—'))))) : h('p', { class: 'small' }, 'Nothing coming up yet. Add bills, services or deferred repairs.'))));
+          h('span', { class: 'amt' }, i.perWeek ? money(i.perWeek) + '/wk' : '—', removable(ctx, car, i)))))) : h('p', { class: 'small' }, 'Nothing coming up yet. Add bills, services or deferred repairs.'),
+      h('div', { class: 'btnrow' }, h('button', { class: 'ghost mini', onclick: () => ctx.go('services') }, '+ Add from recommended schedules')))));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Due this week'),
     s.dueThisWeek.length ? s.dueThisWeek.map(i => h('label', { class: 'item' },

@@ -22,13 +22,11 @@ test('kind lists match spec', () => {
   eq(MAINT_KINDS, ['maintenance', 'registration', 'tags', 'inspection', 'emissions', 'deferred']);
 });
 
-test('newCar has default services and car fields', () => {
+test('newCar starts with only an oil change (the rest is added from recommendations)', () => {
   const c = car();
   eq(c.units, 'us'); eq(c.currency, 'USD'); eq(c.drivers, ['Pat']);
   eq(c.services.map(s => [s.item, s.everyMiles, s.everyMonths, s.priority, s.include]), [
     ['Oil change', 10000, 12, 'needed', true],
-    ['Timing belt', 50000, null, 'needed', true],
-    ['Brakes', 100000, null, 'safety', true],
   ]);
   ok(c.services.every(s => s.id), 'service ids');
 });

@@ -2,6 +2,14 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.6.0', date: '2026-12-09',
+    changes: [
+      'Recommended schedules on the Service screen, grouped Safety / Needed / Comfort: tap + to add one to the car, then adjust it.',
+      'Tap − to take a service or bill off the car, on the Service screen or straight from Home. Past entries stay in history.',
+      'New cars start with just an oil change instead of fixed Brakes and Timing belt items.',
+    ],
+  },
+  {
     version: '0.5.0', date: '2026-12-09',
     changes: [
       'Import a log file from the old tracker (for example vehicle-cost-data.json) from Share → Import or Data → Restore.',

@@ -4,6 +4,18 @@ import { serviceStatus, MANDATORY_KINDS } from './calc.js';
 import { h, field, money, openSheet, closeSheet, toast } from './ui.js';
 import { PRIORITY_LABEL } from './home.js';
 import { KIND_LABEL } from './forms.js';
+import { notOnSchedule, addRecommended } from './schedules.js';
+
+// Remove a service or bill from the car (past entries stay in history). Used here and on Home.
+export function removeItem(ctx, source, x) {
+  const name = source === 'service' ? x.item : x.label;
+  if (!confirm(`Remove ${name} from this car’s ${source === 'service' ? 'schedule' : 'bills'}? Past entries stay in history.`)) return;
+  const car = structuredClone(ctx.state.car);
+  if (source === 'service') car.services = remove(car.services, x.id, ctx.now()); else car.bills = remove(car.bills, x.id, ctx.now());
+  ctx.commit(car); toast(`${name} removed.`);
+}
+export const minusButton = (ctx, source, x) => h('button', { class: 'ghost mini pm', 'aria-label': `Remove ${source === 'service' ? x.item : x.label}`,
+  onclick: e => { e.preventDefault(); e.stopPropagation(); removeItem(ctx, source, x); } }, '−');
 
 const num = (value, attrs = {}) => h('input', { type: 'number', inputmode: 'decimal', min: '0', value: value ?? '', ...attrs });
 const nOrNull = el => (el.value === '' ? null : Number(el.value));
@@ -89,16 +101,29 @@ export function renderServices(main, ctx) {
       return h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editService(ctx, s), onkeydown: e => { if (e.key === 'Enter') editService(ctx, s); } },
         h('span', {}, s.item, h('small', {}, `${PRIORITY_LABEL[s.priority] || ''} · every ${every}`), h('small', { class: st?.overdue ? 'warn' : '' }, status)),
         h('span', { class: 'amt' }, s.estimate ? money(s.estimate) : st?.lastCost ? money(st.lastCost) : '—',
-          !st ? h('button', { class: 'ghost mini', onclick: e => { e.stopPropagation(); ctx.openEntryForm('maintenance', { pastService: true, prefill: { serviceId: s.id } }); } }, 'Log last') : null));
+          !st ? h('button', { class: 'ghost mini', onclick: e => { e.stopPropagation(); ctx.openEntryForm('maintenance', { pastService: true, prefill: { serviceId: s.id } }); } }, 'Log last') : null,
+          minusButton(ctx, 'service', s)));
     })),
-    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editService(ctx) }, '+ Add service'),
+    live(car.services).length ? null : h('p', { class: 'small' }, 'Nothing on the schedule. Add from the recommended list below, or add your own.'),
+    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editService(ctx) }, '+ Add your own'),
       h('button', { class: 'ghost', onclick: () => ctx.openEntryForm('maintenance', { pastService: true }) }, '+ Add past service'))));
+
+  const recs = notOnSchedule(car);
+  main.append(h('section', { class: 'box', id: 'recommended' }, h('h2', {}, 'Recommended schedules'),
+    h('p', { class: 'small' }, 'Typical intervals for most cars. Tap + to add one to this car’s schedule, then tap it to adjust. Your owner’s manual is the final word.'),
+    recs.length ? PRIORITIES.filter(p => recs.some(r => r.priority === p)).map(p => h('div', { class: 'grp' },
+      h('div', { class: 'grp-h p-' + p }, PRIORITY_LABEL[p]),
+      h('div', { class: 'list' }, recs.filter(r => r.priority === p).map(r => h('div', { class: 'entry' },
+        h('span', {}, r.item, h('small', {}, `every ${[r.everyMiles ? r.everyMiles.toLocaleString() + ' mi' : '', r.everyMonths ? r.everyMonths + ' mo' : ''].filter(Boolean).join(' / ')}`), h('small', {}, r.why)),
+        h('span', { class: 'amt' }, h('button', { class: 'ghost mini pm', 'aria-label': `Add ${r.item} to the schedule`, onclick: () => {
+          ctx.commit(addRecommended(structuredClone(car), r, ctx.now())); toast(`${r.item} added. Use “Log last” to say when it was last done.`);
+        } }, '+'))))))) : h('p', { class: 'small' }, 'Every recommended item is on this car’s schedule.')));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'Bills'),
     h('p', { class: 'small' }, 'Insurance, registration, tags, inspection and emissions. Mandatory bills always count toward set-aside.'),
     h('div', { class: 'list' }, live(car.bills).length ? live(car.bills).map(b => h('div', { class: 'entry', role: 'button', tabindex: '0', onclick: () => editBill(ctx, b), onkeydown: e => { if (e.key === 'Enter') editBill(ctx, b); } },
       h('span', {}, b.label, h('small', {}, `${b.repeat} · next due ${b.nextDue || '—'}${MANDATORY_KINDS.includes(b.kind) ? ' · mandatory' : ''}`)),
-      h('span', { class: 'amt' }, money(b.amount)))) : h('p', { class: 'small' }, 'No bills yet.')),
+      h('span', { class: 'amt' }, money(b.amount), minusButton(ctx, 'bill', b)))) : h('p', { class: 'small' }, 'No bills yet.')),
     h('div', { class: 'btnrow' }, h('button', { class: 'ghost', onclick: () => editBill(ctx) }, '+ Add bill'))));
 
   main.append(h('section', { class: 'box' }, h('h2', {}, 'This car'),

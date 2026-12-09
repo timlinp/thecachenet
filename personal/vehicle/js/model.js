@@ -4,10 +4,10 @@ export const VERSION = 2;
 export const MONTHLY_KINDS = ['fuel', 'insurance', 'subscription', 'other'];
 export const MAINT_KINDS = ['maintenance', 'registration', 'tags', 'inspection', 'emissions', 'deferred'];
 export const PRIORITIES = ['mandatory', 'safety', 'needed', 'comfort'];
+// A new car starts with just an oil change; everything else is added from the recommended
+// schedules (schedules.js) or by hand, and anything can be removed.
 export const DEFAULT_SERVICES = [
   { item: 'Oil change', priority: 'needed', everyMiles: 10000, everyMonths: 12, estimate: null },
-  { item: 'Timing belt', priority: 'needed', everyMiles: 50000, everyMonths: null, estimate: null },
-  { item: 'Brakes', priority: 'safety', everyMiles: 100000, everyMonths: null, estimate: null },
 ];
 const CAR_FIELDS = ['carId', 'name', 'model', 'nameUpdatedAt', 'drivers', 'units', 'currency', 'services', 'bills'];
 

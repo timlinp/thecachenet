@@ -118,3 +118,6 @@ pre.code{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#06
 .release ul, .importrec ul { margin: .3rem 0 .6rem 1.1rem; padding: 0; }
 .importlog { border-top: 1px solid var(--line); padding: .3rem 0; }
 .importrec p { margin: .3rem 0; }
+/* +/- buttons on schedule items */
+button.pm { min-width: 2rem; font-weight: 700; margin-left: .4rem; }
+.item .amt { display: inline-flex; align-items: center; gap: .2rem; }
