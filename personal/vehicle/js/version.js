@@ -2,6 +2,10 @@
 // APP_VERSION to match, so the footer and About screen show which version a device is running.
 export const CHANGELOG = [
   {
+    version: '0.8.1', date: '2026-12-09',
+    changes: ['Until you set a payday, Home asks you to set one instead of showing “next payday: today” every day.'],
+  },
+  {
     version: '0.8.0', date: '2026-12-09',
     changes: [
       'Savings jars: choose it in ⚙ Pay & saving if your paychecks are tight or change from week to week.',

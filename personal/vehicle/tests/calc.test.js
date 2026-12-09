@@ -243,8 +243,8 @@ test('catch-up note when an item is due before steady saving covers it', () => {
 });
 
 test('budgetOf applies defaults', () => {
-  eq(C.budgetOf({}, TODAY), { every: 'week', start: TODAY, method: 'steady' });
-  eq(C.budgetOf({ pay: { every: '2weeks', start: '2026-11-28' }, method: 'jars' }, TODAY), { every: '2weeks', start: '2026-11-28', method: 'jars' });
+  eq(C.budgetOf({}, TODAY), { every: 'week', start: TODAY, method: 'steady', paydaySet: false });
+  eq(C.budgetOf({ pay: { every: '2weeks', start: '2026-11-28' }, method: 'jars' }, TODAY), { every: '2weeks', start: '2026-11-28', method: 'jars', paydaySet: true });
 });
 
 test('nextPayday lands on the pay grid, on or after today', () => {
@@ -312,4 +312,9 @@ test('allocate fills by priority and due date, caps at need, and puts any surplu
   eq(C.allocate(1000, plan), { m: 50, a: 100, c: 20, buffer: 830 });
   const odd = C.allocate(10.01, plan);
   near(Object.values(odd).reduce((s, v) => s + v, 0), 10.01, 0.001);
+});
+
+test('budgetOf says whether a payday has been set (so Home can ask instead of showing today forever)', () => {
+  eq(C.budgetOf({}, TODAY).paydaySet, false);
+  eq(C.budgetOf({ pay: { every: 'week', start: '2026-12-05' } }, TODAY).paydaySet, true);
 });

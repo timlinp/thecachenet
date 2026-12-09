@@ -222,6 +222,7 @@ export const budgetOf = (device = {}, today) => ({
   every: device.pay?.every === '2weeks' ? '2weeks' : 'week',
   start: /^\d{4}-\d{2}-\d{2}$/.test(device.pay?.start || '') ? device.pay.start : today,
   method: device.method === 'jars' ? 'jars' : 'steady',
+  paydaySet: /^\d{4}-\d{2}-\d{2}$/.test(device.pay?.start || ''),
 });
 
 export const paycheckWeeks = pay => (pay.every === '2weeks' ? 2 : 1);

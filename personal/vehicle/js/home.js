@@ -11,6 +11,7 @@ function removable(ctx, car, i) {
   return x ? minusButton(ctx, i.source, x) : null;
 }
 
+const nextPayText = (pay, today) => (pay.paydaySet ? 'next payday ' + payDay(nextPayday(pay, today)) : 'tap ⚙ to set your payday');
 const payDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 // The car's cost per paycheck: weekly suggestion × 1 or 2, split into fuel and set-aside.
@@ -19,11 +20,11 @@ function paycheckRow(ctx, s, today, plan) {
   const settings = h('button', { class: 'ghost mini', onclick: () => openBudgetSettings(ctx) }, '⚙ Pay & saving');
   if (plan) return h('div', { class: 'paycheck' },
     h('div', { class: 'row-line' }, h('span', {}, h('b', {}, 'Suggested this paycheck'), h('small', {}, ' · savings jars')), h('span', {}, h('b', {}, money(plan.suggested)))),
-    h('div', { class: 'row-line small' }, h('span', {}, `plus fuel ~${money(s.fuelAvg * n)} as you go · next payday ${payDay(nextPayday(pay, today))}`), settings),
+    h('div', { class: 'row-line small' }, h('span', {}, `plus fuel ~${money(s.fuelAvg * n)} as you go · ${nextPayText(pay, today)}`), settings),
     h('div', { class: 'btnrow' }, h('button', { onclick: () => openSetAside(ctx, plan) }, 'Set aside…')));
   return h('div', { class: 'paycheck' },
     h('div', { class: 'row-line' }, h('span', {}, h('b', {}, 'Per paycheck'), h('small', {}, n === 2 ? ' · every 2 weeks' : ' · weekly')), h('span', {}, h('b', {}, money(s.suggested * n)))),
-    h('div', { class: 'row-line small' }, h('span', {}, `fuel ${money(s.fuelAvg * n)} + set aside ${money(s.saveForUpcoming * n)} · next payday ${payDay(nextPayday(pay, today))}`), settings));
+    h('div', { class: 'row-line small' }, h('span', {}, `fuel ${money(s.fuelAvg * n)} + set aside ${money(s.saveForUpcoming * n)} · ${nextPayText(pay, today)}`), settings));
 }
 
 // Payday in jar mode: record whatever was put aside; the app splits it across jars.
