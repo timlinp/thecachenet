@@ -22,7 +22,7 @@ Simulated reviews (a 246,000 mi car, a new car, and a 2025 CR-V driven a year wi
    - the 5-year and life-span projections
 2. **The 5-year projection:** a total with a low–high range and a year-by-year line.
 3. **The life-span projection:** the total and cost per mile at a low and a high life (default 200,000 and 250,000 mi, which the owner can change).
-4. **The loan payoff:** the date payments end, and the weekly cost after that ("from Jan 2030: about $105 a week").
+4. **The loan:** the 60-month total (payments, interest when known, all-in with the down payment), the date payments end, and the weekly cost after that the date payments end, and the weekly cost after that ("from Jan 2030: about $105 a week").
 5. **Fix the review findings:**
    - Avg actual weekly is skewed by the 8-week window.
    - Fuel (avg) follows when gas was bought, not how far the car was driven.
@@ -72,9 +72,14 @@ Sections, top to bottom:
 
 1. **Per week now:** "About $186 a week: payment $80.77 · insurance $34.62 · gas $43.38 · upkeep $26.54 · other $0.77". Also per month (× 52 ÷ 12) and per mile (weekly ÷ miles per week).
 2. **What you've actually spent:** the total since the first entry, the monthly average (total ÷ months since the first entry), and per mile (total ÷ miles logged).
-3. **Next 5 years:** total, range, and one line per year, e.g. "2026 · $9,240 · 21,900 mi". If the loan ends inside the window: "Car payments end Jan 1, 2030. After that, about $105 a week."
-4. **Life of the car:** "To 200,000 mi (about Feb 2034): $61,750 · 34.7¢ a mile", and the same line for 250,000 mi. Small text: "Past 150,000 mi, most cars also need repairs like a water pump, shocks and struts or an alternator. The high end of the range allows for that."
-5. **What could move these numbers:** one line each for gas price, miles driven, and repair costs, with the range each one contributes.
+3. **The loan, start to finish** (only when a car payment exists):
+   - "60 payments × $350 = $21,000 · paid so far $3,850 (11) · left $17,150 (49) · last payment Jan 1, 2030".
+   - When the price, down payment and APR are known: "Borrowed about $16,861 · interest about $4,139 · with $3,000 down, the car costs $24,000 in all."
+   - The amount borrowed is the present value of the payments at the APR (the inverse of `paymentFor`), so it works even when the price typed in doesn't match. Without `termMonths`, the line reads "Add the loan length to see the loan total."
+   - New pure function `loanTotals(bill, car) -> { payments, total, paid, paidCount, left, leftCount, lastDate, borrowed?, interest?, allIn? }`. Test with the CR-V: total 21,000, interest 4,139.32 (± 0.01), all-in 24,000.
+4. **Next 5 years:** total, range, and one line per year, e.g. "2026 · $9,240 · 21,900 mi". If the loan ends inside the window: "Car payments end Jan 1, 2030. After that, about $105 a week."
+5. **Life of the car:** "To 200,000 mi (about Feb 2034): $61,750 · 34.7¢ a mile", and the same line for 250,000 mi. Small text: "Past 150,000 mi, most cars also need repairs like a water pump, shocks and struts or an alternator. The high end of the range allows for that."
+6. **What could move these numbers:** one line each for gas price, miles driven, and repair costs, with the range each one contributes.
 
 ### 3. Projection (`calc.js`: `project(car, today, { years?, toMiles? }) -> { low, mid, high, years: [{ year, miles, gas, bills, upkeep, total }], payoff: { date, weeklyAfter } | null, endDate }`)
 
